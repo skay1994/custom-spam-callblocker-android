@@ -1,5 +1,11 @@
 # Bloqueio Pessoal — filtro de chamadas para Android
 
+![Gerado com IA](https://img.shields.io/badge/gerado%20com-IA-7C4DFF)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF)
+![Android](https://img.shields.io/badge/Android-10%2B-3DDC84)
+![Material 3](https://img.shields.io/badge/Material%203-Compose-6750A4)
+![Testes](https://img.shields.io/badge/testes-287%20JVM-4CAF50)
+
 App **pessoal** de bloqueio de chamadas recebidas no Android. Sem conta, sem anúncios, sem
 telemetria e sem rede. Não substitui o discador: usa a função de triagem de chamadas do próprio
 Android e abre o seu app de telefone quando você quer ligar.
@@ -9,14 +15,21 @@ Android e abre o seu app de telefone quando você quer ligar.
 
 ## Como foi gerado
 
-- **Modelo principal:** DeepSeek V4.1 Flash 1017 (provider `opencode-go`), rodando no OpenCode.
-- **Processo:** desenvolvimento em etapas com subagentes — um implementa, um revisor de código
-  (Android moderno, correção, gambiarra) e um revisor visual (só screenshots, com nota). Cada etapa
-  só avançava com o revisor de código sem achados bloqueantes e o visual aprovado.
-- **Verificação automática:** `open-code-review` (OCR) nos commits, além de testes unitários,
-  lint e build.
-- **Testes no aparelho:** Samsung Galaxy M31 (SM-M315F, Android 13) via ADB; telas conferidas e
-  estado persistido verificado no DataStore.
+Projeto escrito por agentes de IA no **OpenCode**, com revisão a cada etapa.
+
+| Papel | Modelo |
+|---|---|
+| Planejamento e decisões de produto | **GPT-6 Luna** |
+| Implementação (subagentes) e revisão de código/visual | **DeepSeek V4.1 Flash 1017** (`opencode-go`) |
+| Revisão automática de código (`open-code-review` / OCR) | **hy4-flash** |
+
+- Os subagentes herdam o modelo da sessão; não houve troca manual de modelo por tarefa.
+- **Processo:** cada etapa passava por um revisor de código (Android moderno, correção, gambiarra) e
+  um revisor visual (só screenshots, com nota); só avançava sem achados bloqueantes e com o visual
+  aprovado. Os achados voltavam ao implementador até zerar.
+- **Verificação automática:** OCR nos commits, testes unitários, `lint` e build.
+- **Testes no aparelho:** Samsung Galaxy M31 (SM-M315F, Android 13) e um Redmi M2101K7BI via ADB;
+  telas conferidas e estado persistido verificado no DataStore.
 
 ## Tecnologia
 
