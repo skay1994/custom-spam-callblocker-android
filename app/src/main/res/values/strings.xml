@@ -4,11 +4,9 @@
     <string name="more_actions">Mais opções</string>
     <string name="open_dialer">Abrir telefone</string>
 
-    <string name="screening_role_active">Bloqueio ativo no sistema</string>
-    <string name="screening_role_inactive">Bloqueio desativado no sistema</string>
+    <string name="screening_role_active">Triagem liberada</string>
+    <string name="screening_role_inactive">O Android precisa liberar a triagem para bloquear chamadas.</string>
     <string name="screening_role_unavailable">Papel indisponível neste aparelho</string>
-    <string name="screening_role_support">O Android precisa liberar a triagem de chamadas. É independente da proteção abaixo.</string>
-    <string name="screening_role_unavailable_support">Este aparelho não oferece a triagem de chamadas do Android.</string>
     <string name="screening_role_activate">Ativar bloqueio</string>
 
     <string name="block_log_title">Bloqueios recentes</string>
@@ -21,9 +19,11 @@
     <string name="protection_paused">Proteção pausada</string>
     <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
 
-    <plurals name="rules_active_summary">
-        <item quantity="one">%1$d de %2$d ativos</item>
-        <item quantity="other">%1$d de %2$d ativos</item>
+    <string name="rules_header">Filtros</string>
+    <string name="rules_header_with_disabled">%1$s · %2$s</string>
+    <plurals name="disabled_rules">
+        <item quantity="one">%d desativado</item>
+        <item quantity="other">%d desativados</item>
     </plurals>
 
     <string name="empty_rules_title">Nenhum filtro ainda</string>
@@ -42,11 +42,12 @@
     <string name="action_save">Salvar</string>
 
     <string name="builder_kind_label">Tipo</string>
+    <string name="builder_kind_edit_line">Tipo: %1$s</string>
     <string name="builder_kind_ddd">DDD inteiro</string>
     <string name="builder_kind_prefix">Começa com</string>
     <string name="builder_kind_international">Internacional</string>
     <string name="builder_kind_pattern">Personalizado</string>
-    <string name="builder_help_ddd">Filtra o número inteiro do DDD.</string>
+    <string name="builder_help_ddd">Bloqueia qualquer número com este DDD.</string>
     <string name="builder_help_prefix">Filtra números que começam com esses dígitos.</string>
     <string name="builder_help_international">Chamadas de fora do Brasil.</string>
     <string name="builder_help_pattern">Você escreve o padrão; use * para qualquer quantidade de dígitos.</string>
@@ -54,9 +55,9 @@
     <string name="field_ddd">Número do DDD</string>
     <string name="field_prefix">Começa com</string>
     <string name="field_number">Número ou prefixo</string>
-    <string name="builder_ddd_placeholder">11</string>
-    <string name="builder_prefix_placeholder">0303</string>
-    <string name="builder_pattern_placeholder">3198333*</string>
+    <string name="builder_ddd_placeholder">ex.: 11</string>
+    <string name="builder_prefix_placeholder">ex.: 0303</string>
+    <string name="builder_pattern_placeholder">ex.: 3198333*</string>
     <string name="builder_pattern_support">* vale por qualquer quantidade de dígitos.</string>
 
     <string name="draft_description_label">Descrição</string>

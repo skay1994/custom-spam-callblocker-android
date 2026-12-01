@@ -32,6 +32,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -89,7 +92,7 @@ import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
-private const val ITEMS_BEFORE_RULES = 2
+private const val ITEMS_BEFORE_RULES = 3
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -126,7 +129,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
         if (uri != null) viewModel.importFrom(uri)
     }
 
-    val summary = activeRulesSummary(uiState.rules)
+    val header = rulesHeader(uiState.rules)
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshScreeningRole()
@@ -141,8 +144,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
 
     LaunchedEffect(uiState.scrollToEndSignal) {
         if (uiState.scrollToEndSignal > 0 && uiState.rules.isNotEmpty()) {
-            val itemsBeforeRules = ITEMS_BEFORE_RULES + if (summary == null) 0 else 1
-            listState.animateScrollToItem(itemsBeforeRules + uiState.rules.size - 1)
+            listState.animateScrollToItem(ITEMS_BEFORE_RULES + uiState.rules.size - 1)
         }
     }
 
@@ -243,15 +245,13 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                     )
                 }
 
-                if (summary != null) {
-                    item(key = "summary") {
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
+                item(key = "summary") {
+                    Text(
+                        text = header,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
 
                 if (uiState.rules.isEmpty()) {
@@ -304,17 +304,15 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
 }
 
 @Composable
-private fun activeRulesSummary(rules: List<FilterRule>): String? {
-    if (rules.isEmpty()) return null
+private fun rulesHeader(rules: List<FilterRule>): String {
+    val disabledCount = rules.count { rule -> !rule.enabled }
+    val label = stringResource(R.string.rules_header)
+    if (disabledCount == 0) return label
 
-    val activeCount = rules.count { rule -> rule.enabled }
-    if (activeCount == rules.size) return null
-
-    return pluralStringResource(
-        R.plurals.rules_active_summary,
-        activeCount,
-        activeCount,
-        rules.size,
+    return stringResource(
+        R.string.rules_header_with_disabled,
+        label,
+        pluralStringResource(R.plurals.disabled_rules, disabledCount, disabledCount),
     )
 }
 
@@ -329,27 +327,32 @@ private fun ScreeningRoleCard(
         roleHeld -> R.string.screening_role_active
         else -> R.string.screening_role_inactive
     }
-    val support = if (roleAvailable) {
-        R.string.screening_role_support
-    } else {
-        R.string.screening_role_unavailable_support
-    }
-    val trailing: (@Composable () -> Unit)? = if (roleAvailable && !roleHeld) {
-        {
-            TextButton(onClick = onActivate) {
-                Text(stringResource(R.string.screening_role_activate))
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(headline),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            if (roleAvailable && !roleHeld) {
+                Button(
+                    onClick = onActivate,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.screening_role_activate))
+                }
             }
         }
-    } else {
-        null
-    }
-
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            headlineContent = { Text(stringResource(headline)) },
-            supportingContent = { Text(stringResource(support)) },
-            trailingContent = trailing,
-        )
     }
 }
 
@@ -558,36 +561,42 @@ private fun RuleSheet(
             )
         }
 
-        ExposedDropdownMenuBox(
-            expanded = expanded && !isEditing,
-            onExpandedChange = { open -> if (!isEditing) expanded = open },
-        ) {
-            OutlinedTextField(
-                value = kindOptionLabel(kind),
-                onValueChange = {},
-                readOnly = true,
-                enabled = !isEditing,
-                singleLine = true,
-                label = { Text(stringResource(R.string.builder_kind_label)) },
-                trailingIcon = {
-                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && !isEditing)
-                },
-                modifier = Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
+        if (isEditing) {
+            Text(
+                text = stringResource(R.string.builder_kind_edit_line, kindOptionLabel(kind)),
+                style = MaterialTheme.typography.bodyLarge,
             )
-            ExposedDropdownMenu(
-                expanded = expanded && !isEditing,
-                onDismissRequest = { expanded = false },
+        } else {
+            ExposedDropdownMenuBox(
+                expanded = expanded,
+                onExpandedChange = { open -> expanded = open },
             ) {
-                RULE_KIND_OPTIONS.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(kindOptionLabel(option)) },
-                        onClick = {
-                            onKindChange(option)
-                            expanded = false
-                        },
-                    )
+                OutlinedTextField(
+                    value = kindOptionLabel(kind),
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.builder_kind_label)) },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    RULE_KIND_OPTIONS.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(kindOptionLabel(option)) },
+                            onClick = {
+                                onKindChange(option)
+                                expanded = false
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -668,7 +677,12 @@ private fun RuleSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isEditing) {
-                TextButton(onClick = { confirmDelete = true }) {
+                TextButton(
+                    onClick = { confirmDelete = true },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
                     Text(stringResource(R.string.action_delete))
                 }
             }
