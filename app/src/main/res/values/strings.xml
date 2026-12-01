@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bloqueio Pessoal</string>
-    <string name="more_actions">Mais opções</string>
     <string name="open_dialer">Abrir telefone</string>
     <string name="open_menu">Abrir menu</string>
 
@@ -9,15 +8,13 @@
     <string name="screen_blocks">Bloqueios</string>
     <string name="screen_settings">Configurações</string>
 
-    <string name="screening_role_active">Triagem liberada</string>
-    <string name="screening_role_inactive">O Android precisa liberar a triagem para bloquear chamadas.</string>
+    <string name="screening_role_inactive">O Android precisa liberar a triagem</string>
     <string name="screening_role_unavailable">Papel indisponível neste aparelho</string>
-    <string name="screening_role_activate">Ativar bloqueio</string>
+    <string name="screening_role_activate">Liberar</string>
 
     <string name="block_log_title">Bloqueios recentes</string>
     <string name="block_log_support">Últimos bloqueios registrados neste aparelho.</string>
-    <string name="block_log_empty">Nenhum bloqueio registrado.</string>
-    <string name="block_log_empty_support">Os bloqueios aparecem aqui quando acontecem.</string>
+    <string name="block_log_empty">Nenhum bloqueio ainda. Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_clear">Limpar</string>
     <string name="block_log_clear_title">Limpar bloqueios?</string>
     <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
@@ -30,6 +27,9 @@
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
+    <string name="settings_system_color_off">Desligado: usa o esquema neutro do app.</string>
+    <string name="settings_section_data">Dados</string>
+    <string name="settings_section_phone">Telefone</string>
     <string name="settings_section_about">Sobre</string>
     <string name="settings_about_version">Versão %1$s</string>
     <string name="settings_about_privacy">Nenhum dado sai do aparelho.</string>
@@ -39,14 +39,14 @@
     <string name="notification_blocked_title">Chamada bloqueada</string>
     <string name="notification_blocked_text">%1$s • %2$s</string>
 
-    <string name="protection_active">Proteção ativa</string>
-    <string name="protection_paused">Proteção pausada</string>
-    <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
+    <string name="protection_title">Bloqueio</string>
+    <string name="protection_active">Ativo — chamadas bloqueadas</string>
+    <string name="protection_paused">Pausado — chamadas passando</string>
 
     <string name="rules_header">Filtros</string>
-    <string name="rules_filter_all">Todos (%1$d)</string>
-    <string name="rules_filter_block">Bloquear (%1$d)</string>
-    <string name="rules_filter_allow">Permitir (%1$d)</string>
+    <string name="rules_filter_all">Todos</string>
+    <string name="rules_filter_block">Bloquear</string>
+    <string name="rules_filter_allow">Permitir</string>
     <string name="empty_filtered_rules">Nenhum filtro neste grupo.</string>
     <string name="rules_header_with_disabled">%1$s · %2$s</string>
     <plurals name="disabled_rules">
