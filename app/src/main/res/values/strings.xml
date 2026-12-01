@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bloqueio Pessoal</string>
+
+    <string name="protection_active">Proteção ativa</string>
+    <string name="protection_paused">Proteção pausada</string>
+    <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
+
+    <string name="rules_summary">%1$s • %2$s</string>
+    <plurals name="rule_count">
+        <item quantity="one">%d filtro</item>
+        <item quantity="other">%d filtros</item>
+    </plurals>
+    <plurals name="active_rule_count">
+        <item quantity="one">%d ativo</item>
+        <item quantity="other">%d ativos</item>
+    </plurals>
+
+    <string name="empty_rules_title">Nenhum filtro ainda</string>
+    <string name="empty_rules_body">Adicione um padrão abaixo. Sem correspondência, a chamada passa.</string>
+
+    <string name="action_block_chip">Bloqueia</string>
+    <string name="action_allow_chip">Permite</string>
+    <string name="action_block">Bloquear</string>
+    <string name="action_allow">Permitir</string>
+
+    <string name="new_rule_title">Novo filtro</string>
+    <string name="new_rule_placeholder">Ex.: 3198333*</string>
+    <string name="add_rule">Adicionar</string>
+
+    <string name="import_rules">Importar</string>
+    <string name="export_rules">Exportar</string>
+    <string name="remove_rule">Remover filtro</string>
+
+    <string name="help_wildcard">* vale por qualquer quantidade de dígitos. Ex.: 3198333* bloqueia 3198333-0000 a 3198333-9999.</string>
+
+    <string name="snackbar_export_done">Filtros exportados</string>
+    <string name="snackbar_export_failed">Não foi possível exportar</string>
+    <string name="snackbar_import_unreadable">Não foi possível ler o arquivo</string>
+    <string name="snackbar_invalid_file">Arquivo inválido</string>
+    <string name="snackbar_text_import">Filtros importados: %1$d. Linhas ignoradas: %2$d.</string>
+    <plurals name="imported_filters">
+        <item quantity="one">%d filtro importado</item>
+        <item quantity="other">%d filtros importados</item>
+    </plurals>
+</resources>

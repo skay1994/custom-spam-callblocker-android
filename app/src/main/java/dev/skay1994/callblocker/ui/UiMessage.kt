@@ -1,0 +1,31 @@
+package dev.skay1994.callblocker.ui
+
+import android.content.Context
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
+
+sealed interface UiMessage {
+
+    val id: Long
+
+    fun resolve(context: Context): String
+
+    data class Text(
+        @StringRes val textResId: Int,
+        val args: List<Any> = emptyList(),
+        override val id: Long = 0L,
+    ) : UiMessage {
+        override fun resolve(context: Context): String =
+            context.getString(textResId, *args.toTypedArray())
+    }
+
+    data class Quantity(
+        @PluralsRes val textResId: Int,
+        val quantity: Int,
+        val args: List<Any> = emptyList(),
+        override val id: Long = 0L,
+    ) : UiMessage {
+        override fun resolve(context: Context): String =
+            context.resources.getQuantityString(textResId, quantity, *args.toTypedArray())
+    }
+}
