@@ -12,7 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,17 +88,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -360,43 +355,13 @@ private fun HomeScreen(
 ) {
     val header = rulesHeader(uiState.rules)
     val displayedRules = rulesForFilter(uiState.rules, actionFilter)
-    val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
-    val currentFilter by rememberUpdatedState(actionFilter)
-
-    fun selectFilter(target: RuleActionFilter) {
-        if (target == currentFilter || uiState.isLoading) return
-
-        onActionFilterChange(target)
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val summaryIndex = 2 + if (uiState.screeningRoleHeld) 0 else 1
-        scope.launch { listState.animateScrollToItem(summaryIndex) }
-    }
 
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding)
-            .imePadding()
-            .pointerInput(uiState.isLoading, uiState.screeningRoleHeld) {
-                var accumulated = 0f
-                val threshold = 64.dp.toPx()
-
-                detectHorizontalDragGestures(
-                    onDragStart = { accumulated = 0f },
-                    onDragEnd = {
-                        val target = swipeTarget(accumulated, threshold, currentFilter)
-                        accumulated = 0f
-                        selectFilter(target)
-                    },
-                    onDragCancel = { accumulated = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        accumulated += dragAmount
-                    },
-                )
-            },
+            .imePadding(),
         contentPadding = PaddingValues(
             start = 16.dp,
             end = 16.dp,

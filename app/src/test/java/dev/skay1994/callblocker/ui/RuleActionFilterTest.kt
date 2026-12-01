@@ -34,44 +34,6 @@ class RuleActionFilterTest {
     }
 
     @Test
-    fun `next advances in order and stops at the last filter`() {
-        assertEquals(RuleActionFilter.BLOCK, RuleActionFilter.ALL.next())
-        assertEquals(RuleActionFilter.ALLOW, RuleActionFilter.BLOCK.next())
-        assertEquals(RuleActionFilter.ALLOW, RuleActionFilter.ALLOW.next())
-    }
-
-    @Test
-    fun `previous goes back in order and stops at the first filter`() {
-        assertEquals(RuleActionFilter.ALL, RuleActionFilter.ALL.previous())
-        assertEquals(RuleActionFilter.ALL, RuleActionFilter.BLOCK.previous())
-        assertEquals(RuleActionFilter.BLOCK, RuleActionFilter.ALLOW.previous())
-    }
-
-    @Test
-    fun `a long left swipe advances only one step`() {
-        assertEquals(RuleActionFilter.BLOCK, swipeTarget(totalPx = -300f, thresholdPx = 64f, current = RuleActionFilter.ALL))
-        assertEquals(RuleActionFilter.ALLOW, swipeTarget(-300f, 64f, RuleActionFilter.BLOCK))
-    }
-
-    @Test
-    fun `a long right swipe goes back only one step`() {
-        assertEquals(RuleActionFilter.BLOCK, swipeTarget(totalPx = 300f, thresholdPx = 64f, current = RuleActionFilter.ALLOW))
-        assertEquals(RuleActionFilter.ALL, swipeTarget(300f, 64f, RuleActionFilter.BLOCK))
-    }
-
-    @Test
-    fun `swipe below the threshold keeps the current filter`() {
-        assertEquals(RuleActionFilter.BLOCK, swipeTarget(-63f, 64f, RuleActionFilter.BLOCK))
-        assertEquals(RuleActionFilter.BLOCK, swipeTarget(63f, 64f, RuleActionFilter.BLOCK))
-    }
-
-    @Test
-    fun `swipe at the extremes stays put`() {
-        assertEquals(RuleActionFilter.ALLOW, swipeTarget(-300f, 64f, RuleActionFilter.ALLOW))
-        assertEquals(RuleActionFilter.ALL, swipeTarget(300f, 64f, RuleActionFilter.ALL))
-    }
-
-    @Test
     fun `allow returns the exact allow rule`() {
         val filtered = rulesForFilter(rules, RuleActionFilter.ALLOW)
 
