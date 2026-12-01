@@ -229,6 +229,26 @@ Instalar no aparelho:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Versão do app
+
+O Gradle lê `appVersionName` e `appVersionCode` das properties, com defaults para o build
+local: **0.1.2** e **102** (`major * 10000 + minor * 100 + patch`). A tela "Sobre" mostra o
+`BuildConfig.VERSION_NAME` do build.
+
+No CI, uma tag `vX.Y.Z` define a versão: o workflow extrai o `X.Y.Z` de `GITHUB_REF_NAME`,
+calcula `versionCode = X*10000 + Y*100 + Z` e passa os dois via `-P` para o mesmo comando
+Gradle que roda build, testes e lint. Push sem tag usa os defaults.
+
+Para bumpar: crie e envie a tag `vX.Y.Z` (o `versionCode` sai da tag) e, se quiser que o build
+local também mostre a nova versão, atualize os defaults em `app/build.gradle.kts`. Para testar
+sem tag:
+
+```bash
+./gradlew assembleDebug -PappVersionName=X.Y.Z -PappVersionCode=$((X * 10000 + Y * 100 + Z))
+```
+
+Exemplos: `0.1.2` → 102, `0.2.0` → 200, `1.0.0` → 10000.
+
 ### Assinatura estável (CI)
 
 Cada runner do GitHub gera um keystore de debug novo, então APKs de builds diferentes saem com
