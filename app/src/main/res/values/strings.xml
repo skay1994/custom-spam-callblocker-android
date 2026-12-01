@@ -1,25 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bloqueio Pessoal</string>
-    <string name="more_actions">Mais opções</string>
     <string name="open_dialer">Abrir telefone</string>
+    <string name="open_menu">Abrir menu</string>
 
-    <string name="screening_role_active">Triagem liberada</string>
-    <string name="screening_role_inactive">O Android precisa liberar a triagem para bloquear chamadas.</string>
+    <string name="screen_home">Início</string>
+    <string name="screen_blocks">Bloqueios</string>
+    <string name="screen_settings">Configurações</string>
+
+    <string name="screening_role_inactive">O Android precisa liberar a triagem</string>
     <string name="screening_role_unavailable">Papel indisponível neste aparelho</string>
-    <string name="screening_role_activate">Ativar bloqueio</string>
+    <string name="screening_role_activate">Liberar</string>
 
     <string name="block_log_title">Bloqueios recentes</string>
     <string name="block_log_support">Últimos bloqueios registrados neste aparelho.</string>
-    <string name="block_log_empty">Nenhum bloqueio registrado.</string>
+    <string name="block_log_empty">Nenhum bloqueio ainda. Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_clear">Limpar</string>
-    <string name="block_log_entry">%1$s • %2$s</string>
+    <string name="block_log_clear_title">Limpar bloqueios?</string>
+    <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
+    <string name="block_log_clear_confirm">Limpar</string>
+    <string name="block_log_filter_and_time">Filtro: %1$s • %2$s</string>
 
-    <string name="protection_active">Proteção ativa</string>
-    <string name="protection_paused">Proteção pausada</string>
-    <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
+    <string name="settings_section_notifications">Notificações</string>
+    <string name="settings_notify_title">Notificar chamadas bloqueadas</string>
+    <string name="settings_notify_blocked">O sistema está bloqueando as notificações deste app.</string>
+    <string name="settings_section_appearance">Aparência</string>
+    <string name="settings_system_color_title">Usar a cor do sistema</string>
+    <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
+    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: usa o cinza do app.</string>
+    <string name="settings_section_data">Dados</string>
+    <string name="settings_section_about">Sobre</string>
+    <string name="settings_about_version">Versão %1$s</string>
+    <string name="settings_about_privacy">Nenhum dado sai do aparelho.</string>
+
+    <string name="notification_channel_name">Bloqueios</string>
+    <string name="notification_channel_description">Avisos de chamadas bloqueadas</string>
+    <string name="notification_blocked_title">Chamada bloqueada</string>
+    <string name="notification_blocked_text">%1$s • %2$s</string>
+
+    <string name="protection_title">Bloqueio</string>
+    <string name="protection_active">Ativo — chamadas bloqueadas</string>
+    <string name="protection_paused">Pausado — chamadas passando</string>
+    <string name="protection_paused_support">As regras abaixo valem quando o bloqueio estiver ligado.</string>
 
     <string name="rules_header">Filtros</string>
+    <string name="rules_filter_all">Todos</string>
+    <string name="rules_filter_block">Bloqueio</string>
+    <string name="rules_filter_allow">Permissão</string>
+    <string name="empty_filtered_rules">Nenhum filtro neste grupo.</string>
     <string name="rules_header_with_disabled">%1$s · %2$s</string>
     <plurals name="disabled_rules">
         <item quantity="one">%d desativado</item>
@@ -35,6 +63,10 @@
     <string name="action_allow">Permitir</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Excluir</string>
+    <string name="action_undo">Desfazer</string>
+    <string name="action_allow_number">Permitir este número</string>
+    <string name="action_already_allowed">já permitido</string>
+    <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
     <string name="edit_rule_title">Editar filtro</string>
@@ -92,6 +124,10 @@
     <string name="snackbar_save_failed">Não foi possível salvar a alteração</string>
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
     <string name="snackbar_rule_updated">Filtro atualizado</string>
+    <string name="snackbar_number_allowed">Número liberado</string>
+    <string name="snackbar_notification_permission_denied">Notificação desativada: o Android não deu permissão.</string>
+    <string name="snackbar_allow_undone">Filtro de permissão removido</string>
+    <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>
     <string name="snackbar_rule_deleted">Filtro excluído</string>
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>

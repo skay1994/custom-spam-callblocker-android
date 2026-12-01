@@ -8,12 +8,19 @@ sealed interface UiMessage {
 
     val id: Long
 
+    @get:StringRes
+    val actionLabelResId: Int? get() = null
+
+    val actionPayload: String? get() = null
+
     fun resolve(context: Context): String
 
     data class Text(
         @StringRes val textResId: Int,
         val args: List<Any> = emptyList(),
         override val id: Long = 0L,
+        @StringRes override val actionLabelResId: Int? = null,
+        override val actionPayload: String? = null,
     ) : UiMessage {
         override fun resolve(context: Context): String =
             context.getString(textResId, *args.toTypedArray())

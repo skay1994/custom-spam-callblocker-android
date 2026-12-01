@@ -1,18 +1,23 @@
 package dev.skay1994.callblocker
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.ContentResolverDocumentIO
 import dev.skay1994.callblocker.data.DataStoreBlockLog
 import dev.skay1994.callblocker.data.DataStoreRuleStorage
+import dev.skay1994.callblocker.data.DataStoreSettingsRepository
 import dev.skay1994.callblocker.data.DefaultRuleRepository
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.RuleRepository
+import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.screening.AndroidScreeningRole
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import dev.skay1994.callblocker.ui.CallFilterRoute
@@ -39,22 +44,30 @@ class MainActivity : ComponentActivity() {
     private val blockLog: BlockLog by lazy {
         DataStoreBlockLog(applicationContext)
     }
+    private val settingsRepository: SettingsRepository by lazy {
+        DataStoreSettingsRepository(applicationContext)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BloqueioPessoalTheme {
-                val viewModel: CallFilterViewModel = viewModel(
-                    factory = CallFilterViewModel.factory(
-                        repository = repository,
-                        documents = documents,
-                        defaultRules = defaultRules,
-                        screeningRole = screeningRole,
-                        blockLog = blockLog,
-                    ),
-                )
-                CallFilterRoute(viewModel)
+            val viewModel: CallFilterViewModel = viewModel(
+                factory = CallFilterViewModel.factory(
+                    repository = repository,
+                    documents = documents,
+                    defaultRules = defaultRules,
+                    screeningRole = screeningRole,
+                    blockLog = blockLog,
+                    settingsRepository = settingsRepository,
+                    dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    permitDescription = getString(R.string.permit_from_log_description),
+                ),
+            )
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            BloqueioPessoalTheme(dynamicColor = uiState.settingsLoaded && uiState.useSystemColor) {
+                CallFilterRoute(viewModel = viewModel, uiState = uiState)
             }
         }
     }

@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.ui
 import android.content.Intent
 import android.net.Uri
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
@@ -13,8 +14,11 @@ import dev.skay1994.callblocker.data.RuleAddResult
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
+import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.CallDecisionEngine
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.io.IOException
@@ -46,6 +50,7 @@ class CallFilterViewModelTest {
         var addedRules: List<FilterRule>? = null
         var updatedRule: FilterRule? = null
         var removedId: String? = null
+        val removedIds = mutableListOf<String>()
         var importResult: JsonImportResult = JsonImportResult.Imported(1, 0, 0)
         var addResult: RuleAddResult = RuleAddResult(added = 1, duplicates = 0)
         var updateResult: RuleUpdateResult = RuleUpdateResult.Updated
@@ -72,6 +77,7 @@ class CallFilterViewModelTest {
         override suspend fun remove(ruleId: String) {
             failure?.let { throw it }
             removedId = ruleId
+            removedIds += ruleId
         }
 
         override suspend fun setEnabled(ruleId: String, enabled: Boolean) {
@@ -92,6 +98,28 @@ class CallFilterViewModelTest {
             failure?.let { throw it }
             importedJson = json
             return importResult
+        }
+    }
+
+    private class FakeSettingsRepository(
+        initial: AppSettings = AppSettings(),
+    ) : SettingsRepository {
+
+        private val state = MutableStateFlow(initial)
+
+        override val settings: Flow<AppSettings> = state
+
+        var notifySet: Boolean? = null
+        var systemColorSet: Boolean? = null
+
+        override suspend fun setNotifyBlockedCalls(enabled: Boolean) {
+            notifySet = enabled
+            state.value = state.value.copy(notifyBlockedCalls = enabled)
+        }
+
+        override suspend fun setUseSystemColor(enabled: Boolean) {
+            systemColorSet = enabled
+            state.value = state.value.copy(useSystemColor = enabled)
         }
     }
 
@@ -143,12 +171,17 @@ class CallFilterViewModelTest {
         defaultRules: DefaultRules = DefaultRules(DEFAULT_DESCRIPTION),
         screeningRole: ScreeningRoleChecker = FakeScreeningRole(),
         blockLog: BlockLog = FakeBlockLog(),
+        settingsRepository: SettingsRepository = FakeSettingsRepository(),
+        dynamicColorAvailable: Boolean = true,
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
         defaultRules = defaultRules,
         screeningRole = screeningRole,
         blockLog = blockLog,
+        settingsRepository = settingsRepository,
+        dynamicColorAvailable = dynamicColorAvailable,
+        permitDescription = "Permitido pelo registro",
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -230,6 +263,224 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `allowing a logged number creates an exact allow rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+
+        val rule = repository.addedRules?.single()
+        assertEquals("5531983334444", rule?.pattern)
+        assertEquals(FilterAction.ALLOW, rule?.action)
+        assertEquals(RuleKind.PATTERN, rule?.kind)
+        assertEquals("Permitido pelo registro", rule?.description)
+        assertEquals(true, rule?.enabled)
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_number_allowed, message.textResId)
+        assertEquals(R.string.action_undo, message.actionLabelResId)
+    }
+
+    @Test
+    fun `international log entry does not create an allow rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "14155550100", pattern = "", blockedAt = 1L),
+        )
+
+        assertNull(repository.addedRules)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `allow created from the log lifts a blocking prefix`() {
+        val blockPrefix = FilterRule(
+            id = "block",
+            pattern = "553198333*",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.PREFIX,
+        )
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(blockPrefix), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+
+        val allow = repository.addedRules?.single()
+        val decision = CallDecisionEngine.decide(
+            PhoneNumberNormalizer.normalize("+55 31 98333-4444"),
+            protectionEnabled = true,
+            rules = listOf(blockPrefix, requireNotNull(allow)),
+        )
+        assertEquals(FilterAction.ALLOW, decision.action)
+        assertEquals(allow, decision.matchedRule)
+    }
+
+    @Test
+    fun `allow rule pattern is stored in the canonical form`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+
+        val rule = repository.addedRules?.single()
+        assertEquals("5531983334444", rule?.pattern)
+        assertFalse(rule?.pattern.orEmpty().contains("*"))
+    }
+
+    @Test
+    fun `undo is bound to the message that created the rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+        val firstMessage = viewModel.uiState.value.message as UiMessage.Text
+        val firstRuleId = firstMessage.actionPayload
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983335555", pattern = "553198333*", blockedAt = 2L),
+        )
+        val secondMessage = viewModel.uiState.value.message as UiMessage.Text
+
+        viewModel.onMessageAction(firstMessage)
+
+        assertEquals(listOf(firstRuleId), repository.removedIds)
+
+        viewModel.onMessageAction(secondMessage)
+
+        assertEquals(
+            listOf(firstRuleId, secondMessage.actionPayload),
+            repository.removedIds,
+        )
+    }
+
+    @Test
+    fun `message without a payload does not remove anything`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onMessageAction(UiMessage.Text(R.string.snackbar_export_done))
+
+        assertTrue(repository.removedIds.isEmpty())
+    }
+
+    @Test
+    fun `denied notification permission turns the setting off`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onNotificationPermissionResult(false)
+
+        assertEquals(false, settings.notifySet)
+        assertFalse(viewModel.uiState.value.notifyBlockedCalls)
+        assertEquals(
+            R.string.snackbar_notification_permission_denied,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `granted notification permission changes nothing`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onNotificationPermissionResult(true)
+
+        assertNull(settings.notifySet)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `settings loaded is exposed for the theme`() {
+        assertTrue(viewModel().uiState.value.settingsLoaded)
+    }
+
+    @Test
+    fun `role request failure posts a message`() {
+        val viewModel = viewModel()
+
+        viewModel.onScreeningRoleRequestFailed()
+
+        assertEquals(
+            R.string.snackbar_screening_role_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `navigation changes the current screen`() {
+        val viewModel = viewModel()
+
+        assertEquals(Screen.HOME, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        assertEquals(Screen.BLOCKS, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.SETTINGS)
+        assertEquals(Screen.SETTINGS, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.HOME)
+        assertEquals(Screen.HOME, viewModel.uiState.value.currentScreen)
+    }
+
+    @Test
+    fun `settings start with notifications and system color enabled`() {
+        val viewModel = viewModel()
+
+        assertTrue(viewModel.uiState.value.notifyBlockedCalls)
+        assertTrue(viewModel.uiState.value.useSystemColor)
+        assertTrue(viewModel.uiState.value.systemColorAvailable)
+    }
+
+    @Test
+    fun `notification setting is persisted`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onNotifyBlockedCallsChange(false)
+
+        assertEquals(false, settings.notifySet)
+        assertFalse(viewModel.uiState.value.notifyBlockedCalls)
+    }
+
+    @Test
+    fun `system color setting is persisted`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onUseSystemColorChange(false)
+
+        assertEquals(false, settings.systemColorSet)
+        assertFalse(viewModel.uiState.value.useSystemColor)
+    }
+
+    @Test
+    fun `system color availability is exposed`() {
+        val viewModel = viewModel(dynamicColorAvailable = false)
+
+        assertFalse(viewModel.uiState.value.systemColorAvailable)
     }
 
     @Test

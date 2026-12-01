@@ -5,6 +5,7 @@ import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
+import java.util.concurrent.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -63,6 +64,31 @@ class ScreeningCoordinatorTest {
         val outcome = coordinator.decide(Call.Details.DIRECTION_INCOMING, "0303 1234 567")
 
         assertTrue(outcome is ScreeningOutcome.Block)
+    }
+
+    @Test
+    fun `cancellation is propagated`() = runBlocking {
+        val coordinator = ScreeningCoordinator(
+            snapshot = { throw CancellationException("triagem cancelada") },
+        )
+
+        val result = runCatching {
+            coordinator.decide(Call.Details.DIRECTION_INCOMING, "0303 1234 567")
+        }
+
+        assertTrue(result.exceptionOrNull() is CancellationException)
+    }
+
+    @Test
+    fun `snapshot failure fails open`() = runBlocking {
+        val coordinator = ScreeningCoordinator(
+            snapshot = { throw IllegalStateException("estado indisponível") },
+        )
+
+        assertEquals(
+            ScreeningOutcome.Allow,
+            coordinator.decide(Call.Details.DIRECTION_INCOMING, "0303 1234 567"),
+        )
     }
 
     @Test

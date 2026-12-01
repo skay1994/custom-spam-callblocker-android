@@ -157,6 +157,22 @@ class CallDecisionEngineTest {
     }
 
     @Test
+    fun `exact allow beats block prefix and ddd for the same number`() {
+        val exactAllow = allowRule("5531983334444", id = "allow-exact", kind = RuleKind.PATTERN)
+        val blockPrefix = blockRule("553198333*", id = "block-prefix", kind = RuleKind.PREFIX)
+        val blockDdd = blockRule("5531*", id = "block-ddd", kind = RuleKind.DDD)
+
+        val decision = CallDecisionEngine.decide(
+            number = PhoneNumberNormalizer.normalize("+55 31 98333-4444"),
+            protectionEnabled = true,
+            rules = listOf(blockPrefix, blockDdd, exactAllow),
+        )
+
+        assertEquals(FilterAction.ALLOW, decision.action)
+        assertEquals(exactAllow, decision.matchedRule)
+    }
+
+    @Test
     fun `ddd allow wins over ddd block when only one matches`() {
         val blockEleven = blockRule("5511*", id = "ddd-11", kind = RuleKind.DDD)
         val allowThirtyOne = allowRule("5531*", id = "ddd-31", kind = RuleKind.DDD)

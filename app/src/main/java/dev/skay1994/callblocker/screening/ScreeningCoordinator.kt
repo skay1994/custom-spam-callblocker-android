@@ -2,6 +2,8 @@ package dev.skay1994.callblocker.screening
 
 import android.telecom.Call
 import dev.skay1994.callblocker.data.RuleStoreState
+import java.util.concurrent.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -16,11 +18,17 @@ class ScreeningCoordinator(
     suspend fun decide(direction: Int, rawNumber: String?): ScreeningOutcome {
         if (direction != Call.Details.DIRECTION_INCOMING) return ScreeningOutcome.Allow
 
-        return runCatching {
+        return try {
             withTimeout(timeoutMillis) {
                 ScreeningRequest.plan(direction, rawNumber, snapshot())
             }
-        }.getOrDefault(ScreeningOutcome.Allow)
+        } catch (timeout: TimeoutCancellationException) {
+            ScreeningOutcome.Allow
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (exception: Exception) {
+            ScreeningOutcome.Allow
+        }
     }
 
     companion object {

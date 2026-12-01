@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultFilters
@@ -22,12 +23,14 @@ import dev.skay1994.callblocker.data.RuleImportLimits
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
+import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
+import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.util.UUID
@@ -49,6 +52,9 @@ class CallFilterViewModel(
     private val defaultRules: DefaultRules,
     private val screeningRole: ScreeningRoleChecker,
     private val blockLog: BlockLog,
+    private val settingsRepository: SettingsRepository,
+    private val dynamicColorAvailable: Boolean,
+    private val permitDescription: String,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -68,6 +74,8 @@ class CallFilterViewModel(
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
     private val roleState = MutableStateFlow(RoleState())
+    private val screen = MutableStateFlow(Screen.HOME)
+    private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -87,27 +95,59 @@ class CallFilterViewModel(
         val held: Boolean = false,
     )
 
-    private data class Chrome(
+    private data class Frame(
         val loaded: Boolean = false,
-        val sheet: SheetDraft = SheetDraft(),
-        val scrollSignal: Long = 0L,
-        val role: RoleState = RoleState(),
+        val screen: Screen = Screen.HOME,
+        val settingsLoaded: Boolean = false,
+    )
+
+    private data class SettingsUi(
+        val notifyBlockedCalls: Boolean = true,
+        val useSystemColor: Boolean = true,
         val blocks: List<BlockLogEntry> = emptyList(),
     )
 
+    private data class Chrome(
+        val frame: Frame = Frame(),
+        val sheet: SheetDraft = SheetDraft(),
+        val scrollSignal: Long = 0L,
+        val role: RoleState = RoleState(),
+        val settings: SettingsUi = SettingsUi(),
+    )
+
+    private val settingsState: StateFlow<AppSettings> = settingsRepository.settings
+        .onEach { settingsLoaded.value = true }
+        .stateIn(
+            scope = coroutineScope,
+            started = SharingStarted.Eagerly,
+            initialValue = AppSettings(),
+        )
+
+    private val frame: Flow<Frame> = combine(loaded, screen, settingsLoaded) { isLoaded, current, ready ->
+        Frame(loaded = isLoaded, screen = current, settingsLoaded = ready)
+    }
+
+    private val settingsUi: Flow<SettingsUi> = combine(settingsState, blockLog.entries) { settings, blocks ->
+        SettingsUi(
+            notifyBlockedCalls = settings.notifyBlockedCalls,
+            useSystemColor = settings.useSystemColor,
+            blocks = blocks,
+        )
+    }
+
     private val chrome: Flow<Chrome> = combine(
-        loaded,
+        frame,
         sheet,
         scrollToEndSignal,
         roleState,
-        blockLog.entries,
-    ) { isLoaded, draft, scrollSignal, role, blocks ->
+        settingsUi,
+    ) { currentFrame, draft, scrollSignal, role, settings ->
         Chrome(
-            loaded = isLoaded,
+            frame = currentFrame,
             sheet = draft,
             scrollSignal = scrollSignal,
             role = role,
-            blocks = blocks,
+            settings = settings,
         )
     }
 
@@ -117,7 +157,9 @@ class CallFilterViewModel(
         message,
     ) { state, current, currentMessage ->
         CallFilterUiState(
-            isLoading = !current.loaded,
+            isLoading = !current.frame.loaded,
+            currentScreen = current.frame.screen,
+            settingsLoaded = current.frame.settingsLoaded,
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
             sheetVisible = current.sheet.visible,
@@ -129,7 +171,10 @@ class CallFilterViewModel(
             scrollToEndSignal = current.scrollSignal,
             screeningRoleAvailable = current.role.available,
             screeningRoleHeld = current.role.held,
-            recentBlocks = current.blocks,
+            recentBlocks = current.settings.blocks,
+            notifyBlockedCalls = current.settings.notifyBlockedCalls,
+            useSystemColor = current.settings.useSystemColor,
+            systemColorAvailable = dynamicColorAvailable,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
             },
@@ -152,6 +197,78 @@ class CallFilterViewModel(
                 .collect { corrupted ->
                     if (corrupted) postText(R.string.snackbar_storage_corrupted)
                 }
+        }
+    }
+
+    fun onAllowNumberFromLog(entry: BlockLogEntry) {
+        // Chamadas internacionais ficam sem a ação; só número brasileiro vira ALLOW exato.
+        if (!isAllowableNumber(entry.number)) return
+
+        val canonicalNumber = RulePatternCodec.fromStored(entry.number, RuleKind.PATTERN) ?: return
+        if (!isAllowableNumber(canonicalNumber)) return
+
+        val ruleId = UUID.randomUUID().toString()
+        val rule = FilterRule(
+            id = ruleId,
+            pattern = canonicalNumber,
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = permitDescription,
+        )
+
+        coroutineScope.launch {
+            runCatching { repository.add(rule) }.onSuccess { result ->
+                if (result.added > 0) {
+                    postTextWithAction(
+                        resId = R.string.snackbar_number_allowed,
+                        actionLabelResId = R.string.action_undo,
+                        actionPayload = ruleId,
+                    )
+                } else {
+                    postText(R.string.snackbar_duplicate_rule)
+                }
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
+            }
+        }
+    }
+
+    fun onMessageAction(message: UiMessage) {
+        val ruleId = message.actionPayload ?: return
+
+        coroutineScope.launch {
+            runCatching { repository.remove(ruleId) }
+                .onSuccess { postText(R.string.snackbar_allow_undone) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        if (granted) return
+
+        onNotifyBlockedCallsChange(false)
+        postText(R.string.snackbar_notification_permission_denied)
+    }
+
+    fun onScreeningRoleRequestFailed() {
+        postText(R.string.snackbar_screening_role_failed)
+    }
+
+    fun onSelectScreen(screen: Screen) {
+        this.screen.value = screen
+    }
+
+    fun onNotifyBlockedCallsChange(enabled: Boolean) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setNotifyBlockedCalls(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onUseSystemColorChange(enabled: Boolean) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setUseSystemColor(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 
@@ -409,6 +526,20 @@ class CallFilterViewModel(
         }
     }
 
+    private fun postTextWithAction(
+        @StringRes resId: Int,
+        @StringRes actionLabelResId: Int,
+        actionPayload: String,
+    ) {
+        lastMessageId += 1
+        message.value = UiMessage.Text(
+            textResId = resId,
+            id = lastMessageId,
+            actionLabelResId = actionLabelResId,
+            actionPayload = actionPayload,
+        )
+    }
+
     private fun postText(@StringRes resId: Int, vararg args: Any) {
         lastMessageId += 1
         message.value = UiMessage.Text(resId, args.toList(), lastMessageId)
@@ -430,6 +561,9 @@ class CallFilterViewModel(
             defaultRules: DefaultRules,
             screeningRole: ScreeningRoleChecker,
             blockLog: BlockLog,
+            settingsRepository: SettingsRepository,
+            dynamicColorAvailable: Boolean,
+            permitDescription: String,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CallFilterViewModel(
@@ -438,6 +572,9 @@ class CallFilterViewModel(
                     defaultRules = defaultRules,
                     screeningRole = screeningRole,
                     blockLog = blockLog,
+                    settingsRepository = settingsRepository,
+                    dynamicColorAvailable = dynamicColorAvailable,
+                    permitDescription = permitDescription,
                 )
             }
         }
