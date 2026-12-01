@@ -303,6 +303,13 @@ class CallFilterViewModel(
         postText(R.string.snackbar_screening_role_failed)
     }
 
+    fun onTestNotificationResult(sent: Boolean) {
+        postText(
+            if (sent) R.string.settings_test_notification_sent
+            else R.string.settings_test_notification_denied,
+        )
+    }
+
     fun onSelectScreen(screen: Screen) {
         this.screen.value = screen
     }

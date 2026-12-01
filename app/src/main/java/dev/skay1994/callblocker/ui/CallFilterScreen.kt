@@ -132,6 +132,7 @@ import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
+import dev.skay1994.callblocker.screening.BlockNotifier
 import dev.skay1994.callblocker.ui.theme.roles
 import dev.skay1994.callblocker.ui.theme.successColors
 import kotlinx.coroutines.launch
@@ -325,6 +326,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onNotifyBlockedCallsChange = viewModel::onNotifyBlockedCallsChange,
                     onUseSystemColorChange = viewModel::onUseSystemColorChange,
                     onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
+                    onTestNotificationResult = viewModel::onTestNotificationResult,
                     onAccentColorChange = viewModel::onAccentColorChange,
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     onExport = viewModel::onOpenExportSheet,
@@ -675,6 +677,7 @@ private fun SettingsScreen(
     onNotifyBlockedCallsChange: (Boolean) -> Unit,
     onUseSystemColorChange: (Boolean) -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
+    onTestNotificationResult: (Boolean) -> Unit,
     onAccentColorChange: (AccentColor) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
@@ -684,9 +687,11 @@ private fun SettingsScreen(
     var accentsExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    var testPermissionRequest by rememberSaveable { mutableStateOf(false) }
     var notificationsEnabled by remember {
         mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
     }
+    val testNotificationLabel = stringResource(R.string.settings_test_notification_label)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -694,7 +699,18 @@ private fun SettingsScreen(
         permissionRequested = true
         permissionGranted = granted
         notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
-        onNotificationPermissionResult(granted)
+        if (testPermissionRequest) {
+            testPermissionRequest = false
+            onTestNotificationResult(
+                BlockNotifier.publishTest(
+                    context = context,
+                    filterLabel = testNotificationLabel,
+                    enabled = uiState.notifyBlockedCalls,
+                ),
+            )
+        } else {
+            onNotificationPermissionResult(granted)
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -739,6 +755,53 @@ private fun SettingsScreen(
                             }
                         },
                     )
+                },
+            )
+        }
+
+        item(key = "settings-test-notification") {
+            val enabled = uiState.notifyBlockedCalls
+            val contentAlpha = if (enabled) 1f else 0.38f
+            ListItem(
+                modifier = Modifier.clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !context.hasNotificationPermission()
+                        ) {
+                            testPermissionRequest = true
+                            permissionRequested = true
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            onTestNotificationResult(
+                                BlockNotifier.publishTest(
+                                    context = context,
+                                    filterLabel = testNotificationLabel,
+                                    enabled = true,
+                                ),
+                            )
+                        }
+                    },
+                ),
+                colors = flatListItemColors(),
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = stringResource(R.string.settings_test_notification),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                    )
+                },
+                supportingContent = if (enabled) {
+                    null
+                } else {
+                    { Text(stringResource(R.string.settings_test_notification_disabled)) }
                 },
             )
         }

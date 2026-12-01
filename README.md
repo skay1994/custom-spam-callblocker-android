@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 274 testes JVM |
+| Testes | JUnit 4 — 277 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -57,7 +57,8 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - **Três telas** no menu lateral: Início, Bloqueios e Configurações.
 - **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
   padrão) e o horário; dá para limpar com confirmação.
-- **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações.
+- **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações;
+  um botão **"Enviar notificação de teste"** confere o canal com número e filtro fictícios.
 - **Configurações**: ligar/desligar a notificação e escolher a **cor de destaque** — a cor do
   sistema (Material You, com precedência quando ligada) ou uma das 11 cores do app (Azul,
   Teal, Verde, Amarelo, Laranja, Vermelho, Rosa, Roxo, Índigo, Marrom e Cinza, o padrão), em
@@ -178,7 +179,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 274 testes
+./gradlew testDebugUnitTest    # 277 testes
 ./gradlew lintDebug
 ```
 

@@ -20,28 +20,30 @@ import java.util.concurrent.atomic.AtomicInteger
 object BlockNotifier {
 
     internal const val CHANNEL_ID = "blocked_calls"
+    private const val TEST_NUMBER = "5511999990000"
     private val notificationIds = AtomicInteger(0)
 
-    fun publish(context: Context, entry: BlockLogEntry, filterLabel: String, enabled: Boolean) {
+    /** Publica pelo mesmo caminho do bloqueio real; devolve se a notificação saiu. */
+    fun publish(context: Context, entry: BlockLogEntry, filterLabel: String, enabled: Boolean): Boolean {
         val notification = BlockNotificationPlanner.plan(
             enabled = enabled,
             number = PhoneNumberFormatter.forDisplay(entry.number),
             filterLabel = filterLabel,
             title = context.getString(R.string.notification_blocked_title),
             template = context.getString(R.string.notification_blocked_text),
-        ) ?: return
+        ) ?: return false
 
         createChannel(context)
 
         val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return
+        if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS,
             ) != PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
 
         val contentIntent = PendingIntent.getActivity(
@@ -64,12 +66,31 @@ object BlockNotifier {
             .setContentIntent(contentIntent)
             .build()
 
-        try {
+        return try {
             manager.notify(notificationIds.incrementAndGet(), built)
+            true
         } catch (exception: SecurityException) {
             // Notificação bloqueada pelo sistema; a chamada já foi tratada.
+            false
         }
     }
+
+    /**
+     * Dispara uma notificação fictícia para o usuário conferir o canal e o visual.
+     * Usa o número e o rótulo de teste de `resources` e respeita a chave de notificações.
+     */
+    fun publishTest(context: Context, filterLabel: String, enabled: Boolean): Boolean = publish(
+        context = context,
+        entry = BlockLogEntry(
+            number = TEST_NUMBER,
+            pattern = "",
+            blockedAt = System.currentTimeMillis(),
+            description = filterLabel,
+            id = "test-notification",
+        ),
+        filterLabel = filterLabel,
+        enabled = enabled,
+    )
 
     private fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
