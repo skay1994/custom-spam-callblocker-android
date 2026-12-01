@@ -1,0 +1,273 @@
+package dev.skay1994.callblocker
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.skay1994.callblocker.data.AppSettings
+import dev.skay1994.callblocker.data.BlockLog
+import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.DefaultRules
+import dev.skay1994.callblocker.data.DocumentContent
+import dev.skay1994.callblocker.data.DocumentIO
+import dev.skay1994.callblocker.data.FilterImportResult
+import dev.skay1994.callblocker.data.RuleAddResult
+import dev.skay1994.callblocker.data.RuleRepository
+import dev.skay1994.callblocker.data.RuleStoreState
+import dev.skay1994.callblocker.data.RuleUpdateResult
+import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.AccentColor
+import dev.skay1994.callblocker.domain.FilterAction
+import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.screening.ScreeningRoleChecker
+import dev.skay1994.callblocker.ui.CallFilterRoute
+import dev.skay1994.callblocker.ui.CallFilterViewModel
+import dev.skay1994.callblocker.ui.Screen
+import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
+import java.io.File
+import java.time.Instant
+import java.util.TimeZone
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [33], qualifiers = "pt-rBR-w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun pinTimeZone() {
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Sao_Paulo"))
+    }
+
+    private val screenshotsDir: File by lazy {
+        val currentDir = requireNotNull(System.getProperty("user.dir"))
+        val repoRoot = generateSequence(File(currentDir)) { dir -> dir.parentFile }
+            .first { dir -> File(dir, "settings.gradle.kts").isFile }
+        File(repoRoot, "docs/screenshots").apply { mkdirs() }
+    }
+
+    @Test
+    fun `captures the home screen`() {
+        val viewModel = viewModel(rules = demoRules())
+        setContent(viewModel)
+
+        capture("01-inicio.png")
+    }
+
+    @Test
+    fun `captures the new rule sheet`() {
+        // Com um filtro só, os três modelos ainda aparecem no modal de criação.
+        val viewModel = viewModel(rules = listOf(allowRule()))
+        setContent(viewModel)
+        viewModel.openCreateSheet()
+        composeRule.waitForIdle()
+
+        capture("02-novo-filtro.png")
+    }
+
+    @Test
+    fun `captures the edit rule sheet`() {
+        val rule = FilterRule(
+            id = "edit-me",
+            pattern = "553198333*",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.PATTERN,
+            description = "Trabalho",
+        )
+        val viewModel = viewModel(rules = listOf(rule))
+        setContent(viewModel)
+        viewModel.openEditSheet("edit-me")
+        composeRule.waitForIdle()
+
+        capture("03-editar-filtro.png")
+    }
+
+    @Test
+    fun `captures the block log`() {
+        val viewModel = viewModel(blocks = demoBlocks())
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        capture("04-bloqueios.png")
+    }
+
+    @Test
+    fun `captures the settings screen`() {
+        val settings = AppSettings(
+            notifyBlockedCalls = true,
+            useSystemColor = false,
+            accentColor = AccentColor.BLUE,
+        )
+        val viewModel = viewModel(settings = settings)
+        setContent(viewModel, accent = settings.accentColor)
+        viewModel.onSelectScreen(Screen.SETTINGS)
+        composeRule.waitForIdle()
+
+        capture("05-configuracoes.png")
+    }
+
+    private fun setContent(viewModel: CallFilterViewModel, accent: AccentColor = AccentColor.GRAY) {
+        composeRule.setContent {
+            BloqueioPessoalTheme(dynamicColor = false, accent = accent) {
+                val uiState by viewModel.uiState.collectAsState()
+                CallFilterRoute(viewModel = viewModel, uiState = uiState)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun capture(name: String) {
+        composeRule.onRoot().captureRoboImage(File(screenshotsDir, name).absolutePath)
+    }
+
+    private fun viewModel(
+        rules: List<FilterRule> = emptyList(),
+        blocks: List<BlockLogEntry> = emptyList(),
+        settings: AppSettings = AppSettings(useSystemColor = false),
+    ): CallFilterViewModel = CallFilterViewModel(
+        repository = FakeRuleRepository(rules),
+        documents = FakeDocumentIO,
+        defaultRules = DefaultRules("Telemarketing (prefixo 0303)"),
+        screeningRole = FakeScreeningRole,
+        blockLog = FakeBlockLog(blocks),
+        settingsRepository = FakeSettingsRepository(settings),
+        dynamicColorAvailable = true,
+        permitDescription = "Permitido pelo registro",
+        notInContactsDescription = "Fora da agenda",
+        scope = CoroutineScope(Dispatchers.Unconfined),
+        backgroundDispatcher = Dispatchers.Unconfined,
+    )
+
+    private fun allowRule() = FilterRule(
+        id = "allow-work",
+        pattern = "5531983334444",
+        action = FilterAction.ALLOW,
+        kind = RuleKind.PATTERN,
+        description = "Trabalho",
+    )
+
+    private fun demoRules() = listOf(
+        FilterRule(
+            id = "block-telemarketing",
+            pattern = "550303*",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.PREFIX,
+            description = "Telemarketing (prefixo 0303)",
+        ),
+        allowRule(),
+        FilterRule(
+            id = "block-international",
+            pattern = "",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.INTERNATIONAL,
+        ),
+    )
+
+    private fun demoBlocks(): List<BlockLogEntry> {
+        // Instante fixo para o PNG não mudar de um dia para o outro.
+        val reference = Instant.parse("2026-12-01T18:00:00Z").toEpochMilli()
+        return listOf(
+            BlockLogEntry(
+                number = "14155550100",
+                pattern = "",
+                blockedAt = reference - 2 * 60 * 60 * 1000,
+                description = "Chamadas de fora do Brasil",
+                kind = RuleKind.INTERNATIONAL,
+                id = "block-1",
+            ),
+            BlockLogEntry(
+                number = "5511977776666",
+                pattern = "",
+                blockedAt = reference - 30 * 60 * 1000,
+                description = "Fora da agenda",
+                kind = RuleKind.NOT_IN_CONTACTS,
+                id = "block-2",
+            ),
+            BlockLogEntry(
+                number = "5511988887777",
+                pattern = "550303*",
+                blockedAt = reference - 2 * 60 * 1000,
+                description = "Telemarketing (prefixo 0303)",
+                kind = RuleKind.PREFIX,
+                id = "block-3",
+            ),
+        )
+    }
+
+    private class FakeRuleRepository(initial: List<FilterRule>) : RuleRepository {
+        private val stateFlow = MutableStateFlow(RuleStoreState(rules = initial, protectionEnabled = true))
+
+        override val state: Flow<RuleStoreState> = stateFlow
+
+        override suspend fun add(rule: FilterRule) = RuleAddResult(0, 0)
+        override suspend fun addAll(rules: List<FilterRule>) = RuleAddResult(0, 0)
+        override suspend fun update(rule: FilterRule) = RuleUpdateResult.NotFound
+        override suspend fun remove(ruleId: String) = Unit
+        override suspend fun setEnabled(ruleId: String, enabled: Boolean) = Unit
+        override suspend fun setProtectionEnabled(enabled: Boolean) = Unit
+        override suspend fun replaceAll(rules: List<FilterRule>, protectionEnabled: Boolean) = Unit
+        override suspend fun importFilters(
+            filters: List<FilterRule>,
+            protectionEnabled: Boolean?,
+        ): FilterImportResult = FilterImportResult.Invalid
+    }
+
+    private class FakeBlockLog(initial: List<BlockLogEntry>) : BlockLog {
+        private val flow = MutableStateFlow(initial)
+
+        override val entries: Flow<List<BlockLogEntry>> = flow
+
+        override suspend fun record(entry: BlockLogEntry) = Unit
+        override suspend fun replace(entries: List<BlockLogEntry>) = Unit
+        override suspend fun clear() {
+            flow.value = emptyList()
+        }
+    }
+
+    private class FakeSettingsRepository(initial: AppSettings) : SettingsRepository {
+        private val state = MutableStateFlow(initial)
+
+        override val settings: Flow<AppSettings> = state
+
+        override suspend fun setNotifyBlockedCalls(enabled: Boolean) {
+            state.value = state.value.copy(notifyBlockedCalls = enabled)
+        }
+
+        override suspend fun setUseSystemColor(enabled: Boolean) {
+            state.value = state.value.copy(useSystemColor = enabled)
+        }
+
+        override suspend fun setAccentColor(color: AccentColor) {
+            state.value = state.value.copy(accentColor = color)
+        }
+    }
+
+    private object FakeDocumentIO : DocumentIO {
+        override suspend fun read(uri: Uri): DocumentContent = DocumentContent.Unreadable
+        override suspend fun write(uri: Uri, content: String): Boolean = false
+    }
+
+    private object FakeScreeningRole : ScreeningRoleChecker {
+        override fun isAvailable(): Boolean = true
+        override fun isHeld(): Boolean = true
+        override fun requestRoleIntent(): Intent? = null
+    }
+}
