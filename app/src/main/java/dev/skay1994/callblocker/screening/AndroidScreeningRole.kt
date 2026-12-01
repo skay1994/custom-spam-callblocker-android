@@ -11,11 +11,12 @@ class AndroidScreeningRole(context: Context) : ScreeningRoleChecker {
     private val roleManager: RoleManager?
         get() = appContext.getSystemService(RoleManager::class.java)
 
-    override fun isHeld(): Boolean {
-        val manager = roleManager ?: return false
-        return manager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
-            manager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
-    }
+    override fun isAvailable(): Boolean =
+        roleManager?.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) == true
 
-    fun requestRoleIntent(): Intent? = roleManager?.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+    override fun isHeld(): Boolean =
+        roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+
+    override fun requestRoleIntent(): Intent? =
+        roleManager?.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
 }

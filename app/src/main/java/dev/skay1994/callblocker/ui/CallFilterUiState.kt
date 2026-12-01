@@ -16,6 +16,7 @@ data class CallFilterUiState(
     val draftDescription: String = "",
     val draftAction: FilterAction = FilterAction.BLOCK,
     val scrollToEndSignal: Long = 0L,
+    val screeningRoleAvailable: Boolean = false,
     val screeningRoleHeld: Boolean = false,
     val recentBlocks: List<BlockLogEntry> = emptyList(),
     val telemarketingModelAvailable: Boolean = false,

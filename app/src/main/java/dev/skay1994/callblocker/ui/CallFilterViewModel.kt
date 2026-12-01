@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.Intent
 import android.net.Uri
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
@@ -67,6 +68,7 @@ class CallFilterViewModel(
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
     private val screeningRoleHeld = MutableStateFlow(false)
+    private val screeningRoleAvailable = MutableStateFlow(false)
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -81,26 +83,36 @@ class CallFilterViewModel(
             initialValue = RuleStoreState(),
         )
 
+    private data class RoleState(
+        val available: Boolean = false,
+        val held: Boolean = false,
+    )
+
     private data class Chrome(
         val loaded: Boolean = false,
         val sheet: SheetDraft = SheetDraft(),
         val scrollSignal: Long = 0L,
-        val roleHeld: Boolean = false,
+        val role: RoleState = RoleState(),
         val blocks: List<BlockLogEntry> = emptyList(),
     )
+
+    private val roleState: Flow<RoleState> = combine(
+        screeningRoleAvailable,
+        screeningRoleHeld,
+    ) { available, held -> RoleState(available = available, held = held) }
 
     private val chrome: Flow<Chrome> = combine(
         loaded,
         sheet,
         scrollToEndSignal,
-        screeningRoleHeld,
+        roleState,
         blockLog.entries,
-    ) { isLoaded, draft, scrollSignal, roleHeld, blocks ->
+    ) { isLoaded, draft, scrollSignal, role, blocks ->
         Chrome(
             loaded = isLoaded,
             sheet = draft,
             scrollSignal = scrollSignal,
-            roleHeld = roleHeld,
+            role = role,
             blocks = blocks,
         )
     }
@@ -121,7 +133,8 @@ class CallFilterViewModel(
             draftDescription = current.sheet.description,
             draftAction = current.sheet.action,
             scrollToEndSignal = current.scrollSignal,
-            screeningRoleHeld = current.roleHeld,
+            screeningRoleAvailable = current.role.available,
+            screeningRoleHeld = current.role.held,
             recentBlocks = current.blocks,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
@@ -150,9 +163,15 @@ class CallFilterViewModel(
 
     fun refreshScreeningRole() {
         coroutineScope.launch {
-            screeningRoleHeld.value = runCatching { screeningRole.isHeld() }.getOrDefault(false)
+            val available = runCatching { screeningRole.isAvailable() }.getOrDefault(false)
+            screeningRoleAvailable.value = available
+            screeningRoleHeld.value = available &&
+                runCatching { screeningRole.isHeld() }.getOrDefault(false)
         }
     }
+
+    fun requestScreeningRoleIntent(): Intent? =
+        runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
         coroutineScope.launch {

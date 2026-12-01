@@ -76,6 +76,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLogEntry
@@ -83,13 +85,11 @@ import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
-import dev.skay1994.callblocker.screening.AndroidScreeningRole
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
 private const val ITEMS_BEFORE_RULES = 2
-private const val MAX_VISIBLE_BLOCKS = 10
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -106,7 +106,6 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
-    val screeningRole = remember(context) { AndroidScreeningRole(context) }
     var menuExpanded by remember { mutableStateOf(false) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
@@ -128,6 +127,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
     }
 
     val summary = activeRulesSummary(uiState.rules)
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshScreeningRole()
+    }
 
     val message = uiState.message
     LaunchedEffect(message?.id) {
@@ -223,10 +226,11 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
             } else {
                 item(key = "screening-role") {
                     ScreeningRoleCard(
+                        roleAvailable = uiState.screeningRoleAvailable,
                         roleHeld = uiState.screeningRoleHeld,
                         onActivate = {
                             runCatching {
-                                screeningRole.requestRoleIntent()?.let(roleRequestLauncher::launch)
+                                viewModel.requestScreeningRoleIntent()?.let(roleRequestLauncher::launch)
                             }
                         },
                     )
@@ -316,29 +320,34 @@ private fun activeRulesSummary(rules: List<FilterRule>): String? {
 
 @Composable
 private fun ScreeningRoleCard(
+    roleAvailable: Boolean,
     roleHeld: Boolean,
     onActivate: () -> Unit,
 ) {
-    val trailing: (@Composable () -> Unit)? = if (roleHeld) {
-        null
+    val headline = when {
+        !roleAvailable -> R.string.screening_role_unavailable
+        roleHeld -> R.string.screening_role_active
+        else -> R.string.screening_role_inactive
+    }
+    val support = if (roleAvailable) {
+        R.string.screening_role_support
     } else {
+        R.string.screening_role_unavailable_support
+    }
+    val trailing: (@Composable () -> Unit)? = if (roleAvailable && !roleHeld) {
         {
             TextButton(onClick = onActivate) {
                 Text(stringResource(R.string.screening_role_activate))
             }
         }
+    } else {
+        null
     }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         ListItem(
-            headlineContent = {
-                Text(
-                    stringResource(
-                        if (roleHeld) R.string.screening_role_active else R.string.screening_role_inactive,
-                    ),
-                )
-            },
-            supportingContent = { Text(stringResource(R.string.screening_role_support)) },
+            headlineContent = { Text(stringResource(headline)) },
+            supportingContent = { Text(stringResource(support)) },
             trailingContent = trailing,
         )
     }
@@ -371,7 +380,7 @@ private fun BlockLogSection(
     blocks: List<BlockLogEntry>,
     onClear: () -> Unit,
 ) {
-    val latest = remember(blocks) { blocks.asReversed().take(MAX_VISIBLE_BLOCKS) }
+    val latest = remember(blocks) { blocks.asReversed() }
     val trailing: (@Composable () -> Unit)? = if (latest.isEmpty()) {
         null
     } else {

@@ -6,7 +6,9 @@
 
     <string name="screening_role_active">Bloqueio ativo no sistema</string>
     <string name="screening_role_inactive">Bloqueio desativado no sistema</string>
+    <string name="screening_role_unavailable">Papel indisponível neste aparelho</string>
     <string name="screening_role_support">O Android precisa liberar a triagem de chamadas. É independente da proteção abaixo.</string>
+    <string name="screening_role_unavailable_support">Este aparelho não oferece a triagem de chamadas do Android.</string>
     <string name="screening_role_activate">Ativar bloqueio</string>
 
     <string name="block_log_title">Bloqueios recentes</string>

@@ -34,18 +34,16 @@
    feita pelo usuário responde permitida sem passar pelos filtros.
 2. O número vem do handle (`schemeSpecificPart`/`lastPathSegment`, com `tel:` aceito),
    é normalizado para `e164Digits` (`55` + número nacional) e a decisão usa o snapshot
-   do DataStore, com `withTimeout(2 s)`.
-2. O telefone é **brasileiro por padrão**: só é estrangeiro quando chega com indicativo
+   do DataStore, fora da main thread e com `withTimeout(2 s)`.
+3. O telefone é **brasileiro por padrão**: só é estrangeiro quando chega com indicativo
    explícito de outro país (`+` que não seja `+55`, ou `00` que não seja `0055`). Assim
    `0303…`, `0800…`, `0900…`, `0300…`, `0500…` e números empresariais de 8 dígitos
    (`4003…`, `4004…`) nunca caem no filtro Internacional.
-3. O telefone é **brasileiro por padrão**: só é estrangeiro quando chega com indicativo
-   explícito de outro país (`+` que não seja `+55`, ou `00` que não seja `0055`).
 4. Decisão: proteção pausada → permitir; número sem dígitos → permitir; regra **permitir**
    que casa → permitir; regra **bloquear** que casa → bloquear; nada casou → permitir.
    Regras de padrão só valem para números brasileiros; a regra Internacional casa o resto.
 5. **Fail-open**: exceção, timeout ou estado indisponível responde permitindo; a resposta é
-   única e sai em até 5 s (o app nunca deixa a chamada sem resposta nem derruba o serviço).
+   única, sai da corrotina de decisão e um watchdog de 4 s garante o limite de 5 s.
 6. Bloqueio usa `setDisallowCall(true)` + `setRejectCall(true)`, mantendo o log de chamadas
    e a notificação do sistema. Cada bloqueio entra num log local com os últimos 50
    (número, padrão, horário), visível em "Bloqueios recentes" na tela.
@@ -54,8 +52,9 @@
    Material 3 (FAB + modal). O modal de criação tem modelos de um toque ("Telemarketing
    (prefixo 0303)" e "Chamadas internacionais") para recriar filtros apagados por engano;
    o que já existe não aparece.
-9. A tela mostra o estado do papel de triagem ("Bloqueio ativo/desativado no sistema"),
-   com "Ativar bloqueio" quando falta, e a chave de proteção continua sendo o controle
+9. A tela mostra o estado do papel de triagem ("Bloqueio ativo/desativado no sistema" ou
+   "papel indisponível"), com "Ativar bloqueio" quando falta e sem botão inerte quando o
+   aparelho não oferece a triagem; a chave de proteção continua sendo o controle
    independente do usuário.
 10. Importação/exportação usam o seletor de documentos do Android (sem permissão de
     armazenamento); "Abrir telefone" no menu usa `ACTION_DIAL`, sem `ACTION_CALL`.

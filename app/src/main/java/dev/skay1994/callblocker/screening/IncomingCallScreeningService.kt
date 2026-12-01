@@ -1,5 +1,7 @@
 package dev.skay1994.callblocker.screening
 
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import dev.skay1994.callblocker.R
@@ -12,8 +14,12 @@ import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -21,6 +27,9 @@ import kotlinx.coroutines.withTimeout
  * responde em fail-open (permitir) em caso de exceção, timeout ou estado indisponível.
  */
 class IncomingCallScreeningService : CallScreeningService() {
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val repository: RuleRepository by lazy {
         DefaultRuleRepository(
@@ -39,46 +48,47 @@ class IncomingCallScreeningService : CallScreeningService() {
             }
         }
 
-        try {
-            val rawNumber = NumberExtractor.fromHandle(
+        val watchdog = Runnable { respond(ScreeningOutcome.Allow) }
+        mainHandler.postDelayed(watchdog, RESPONSE_DEADLINE_MS)
+
+        val rawNumber = runCatching {
+            NumberExtractor.fromHandle(
                 schemeSpecificPart = callDetails.handle?.schemeSpecificPart,
                 lastPathSegment = callDetails.handle?.lastPathSegment,
             )
+        }.getOrNull()
 
-            val outcome = if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) {
-                ScreeningOutcome.Allow
-            } else {
-                runCatching { readDecision(rawNumber) }.getOrDefault(ScreeningOutcome.Allow)
-            }
+        serviceScope.launch {
+            val outcome = runCatching {
+                withTimeout(STATE_TIMEOUT_MS) {
+                    planCall(callDetails.callDirection, rawNumber)
+                }
+            }.getOrDefault(ScreeningOutcome.Allow)
 
             respond(outcome)
+            mainHandler.removeCallbacks(watchdog)
 
             if (outcome is ScreeningOutcome.Block) {
-                recordBlock(rawNumber, outcome)
+                logBlock(rawNumber, outcome)
             }
-        } catch (exception: Exception) {
-            respond(ScreeningOutcome.Allow)
         }
     }
 
-    private fun readDecision(rawNumber: String?): ScreeningOutcome = runBlocking {
-        withTimeout(STATE_TIMEOUT_MS) {
-            val snapshot = repository.state.first()
-            CallScreeningEvaluator.evaluate(
-                isIncoming = true,
-                protectionEnabled = snapshot.protectionEnabled,
-                rules = snapshot.rules,
-                rawNumber = rawNumber,
-            )
-        }
+    override fun onDestroy() {
+        serviceScope.cancel()
+        super.onDestroy()
     }
 
-    private fun recordBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
-        val number = PhoneNumberNormalizer.normalize(rawNumber.orEmpty()).e164Digits
-            ?: rawNumber.orEmpty()
+    private suspend fun planCall(direction: Int, rawNumber: String?): ScreeningOutcome {
+        val snapshot = repository.state.first()
+        return ScreeningRequest.plan(direction, rawNumber, snapshot)
+    }
 
-        runCatching {
-            runBlocking {
+    private fun logBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
+        val number = PhoneNumberNormalizer.normalize(rawNumber.orEmpty()).e164Digits ?: return
+
+        serviceScope.launch {
+            runCatching {
                 blockLog.record(
                     BlockLogEntry(
                         number = number,
@@ -102,5 +112,6 @@ class IncomingCallScreeningService : CallScreeningService() {
 
     private companion object {
         const val STATE_TIMEOUT_MS = 2_000L
+        const val RESPONSE_DEADLINE_MS = 4_000L
     }
 }

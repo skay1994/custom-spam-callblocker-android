@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.Intent
 import android.net.Uri
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLog
@@ -101,8 +102,21 @@ class CallFilterViewModelTest {
         override suspend fun write(uri: Uri, content: String): Boolean = true
     }
 
-    private class FakeScreeningRole(var held: Boolean = false) : ScreeningRoleChecker {
+    private class FakeScreeningRole(
+        var available: Boolean = true,
+        var held: Boolean = false,
+    ) : ScreeningRoleChecker {
+
+        var requested = false
+
+        override fun isAvailable(): Boolean = available
+
         override fun isHeld(): Boolean = held
+
+        override fun requestRoleIntent(): Intent? {
+            requested = true
+            return null
+        }
     }
 
     private class FakeBlockLog(initial: List<BlockLogEntry> = emptyList()) : BlockLog {
@@ -172,6 +186,23 @@ class CallFilterViewModelTest {
         val viewModel = viewModel(screeningRole = FakeScreeningRole(held = false))
 
         assertFalse(viewModel.uiState.value.screeningRoleHeld)
+    }
+
+    @Test
+    fun `unavailable screening role is reported without a held state`() {
+        val viewModel = viewModel(screeningRole = FakeScreeningRole(available = false, held = true))
+
+        assertFalse(viewModel.uiState.value.screeningRoleAvailable)
+        assertFalse(viewModel.uiState.value.screeningRoleHeld)
+    }
+
+    @Test
+    fun `requesting the screening role delegates to the checker`() {
+        val role = FakeScreeningRole()
+        val viewModel = viewModel(screeningRole = role)
+
+        assertEquals(null, viewModel.requestScreeningRoleIntent())
+        assertTrue(role.requested)
     }
 
     @Test
