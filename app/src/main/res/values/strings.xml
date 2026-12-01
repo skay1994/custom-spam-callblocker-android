@@ -19,14 +19,9 @@
     <string name="protection_paused">Proteção pausada</string>
     <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
 
-    <string name="rules_summary">%1$s • %2$s</string>
-    <plurals name="rule_count">
-        <item quantity="one">%d filtro</item>
-        <item quantity="other">%d filtros</item>
-    </plurals>
-    <plurals name="active_rule_count">
-        <item quantity="one">%d ativo</item>
-        <item quantity="other">%d ativos</item>
+    <plurals name="rules_active_summary">
+        <item quantity="one">%1$d de %2$d ativos</item>
+        <item quantity="other">%1$d de %2$d ativos</item>
     </plurals>
 
     <string name="empty_rules_title">Nenhum filtro ainda</string>
@@ -46,21 +41,21 @@
 
     <string name="builder_kind_label">Tipo</string>
     <string name="builder_kind_ddd">DDD inteiro</string>
-    <string name="builder_kind_prefix">Prefixo inicial</string>
+    <string name="builder_kind_prefix">Começa com</string>
     <string name="builder_kind_international">Internacional</string>
     <string name="builder_kind_pattern">Personalizado</string>
-    <string name="builder_help_ddd">Filtra o DDD inteiro.</string>
+    <string name="builder_help_ddd">Filtra o número inteiro do DDD.</string>
     <string name="builder_help_prefix">Filtra números que começam com esses dígitos.</string>
     <string name="builder_help_international">Chamadas de fora do Brasil.</string>
-    <string name="builder_help_pattern">Padrão livre de dígitos, com * no fim.</string>
+    <string name="builder_help_pattern">Você escreve o padrão; use * para qualquer quantidade de dígitos.</string>
 
-    <string name="field_ddd">DDD</string>
-    <string name="field_prefix">Prefixo</string>
-    <string name="field_number">Número</string>
-    <string name="builder_ddd_placeholder">Ex.: 11, 21</string>
-    <string name="builder_prefix_placeholder">Ex.: 0303</string>
-    <string name="builder_pattern_placeholder">Ex.: 3198333*</string>
-    <string name="help_wildcard">O filtro é salvo como 55 + número. * vale por qualquer quantidade de dígitos.</string>
+    <string name="field_ddd">Número do DDD</string>
+    <string name="field_prefix">Começa com</string>
+    <string name="field_number">Número ou prefixo</string>
+    <string name="builder_ddd_placeholder">11</string>
+    <string name="builder_prefix_placeholder">0303</string>
+    <string name="builder_pattern_placeholder">3198333*</string>
+    <string name="builder_pattern_support">* vale por qualquer quantidade de dígitos.</string>
 
     <string name="draft_description_label">Descrição</string>
     <string name="draft_description_placeholder">Opcional</string>

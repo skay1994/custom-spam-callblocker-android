@@ -88,7 +88,7 @@ import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
-private const val ITEMS_BEFORE_RULES = 3
+private const val ITEMS_BEFORE_RULES = 2
 private const val MAX_VISIBLE_BLOCKS = 10
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
@@ -127,6 +127,8 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
         if (uri != null) viewModel.importFrom(uri)
     }
 
+    val summary = activeRulesSummary(uiState.rules)
+
     val message = uiState.message
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
@@ -136,7 +138,8 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
 
     LaunchedEffect(uiState.scrollToEndSignal) {
         if (uiState.scrollToEndSignal > 0 && uiState.rules.isNotEmpty()) {
-            listState.animateScrollToItem(ITEMS_BEFORE_RULES + uiState.rules.size - 1)
+            val itemsBeforeRules = ITEMS_BEFORE_RULES + if (summary == null) 0 else 1
+            listState.animateScrollToItem(itemsBeforeRules + uiState.rules.size - 1)
         }
     }
 
@@ -236,13 +239,15 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                     )
                 }
 
-                item(key = "summary") {
-                    Text(
-                        text = rulesSummary(uiState.rules),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                if (summary != null) {
+                    item(key = "summary") {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
 
                 if (uiState.rules.isEmpty()) {
@@ -295,12 +300,17 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
 }
 
 @Composable
-private fun rulesSummary(rules: List<FilterRule>): String {
+private fun activeRulesSummary(rules: List<FilterRule>): String? {
+    if (rules.isEmpty()) return null
+
     val activeCount = rules.count { rule -> rule.enabled }
-    return stringResource(
-        R.string.rules_summary,
-        pluralStringResource(R.plurals.rule_count, rules.size, rules.size),
-        pluralStringResource(R.plurals.active_rule_count, activeCount, activeCount),
+    if (activeCount == rules.size) return null
+
+    return pluralStringResource(
+        R.plurals.rules_active_summary,
+        activeCount,
+        activeCount,
+        rules.size,
     )
 }
 
@@ -604,6 +614,7 @@ private fun RuleSheet(
                 label = stringResource(R.string.field_number),
                 placeholder = stringResource(R.string.builder_pattern_placeholder),
                 keyboardType = KeyboardType.Ascii,
+                supportingText = stringResource(R.string.builder_pattern_support),
                 isValid = isValid,
                 onSubmit = onSubmit,
             )
@@ -714,6 +725,7 @@ private fun BuilderTextField(
     label: String,
     placeholder: String,
     keyboardType: KeyboardType,
+    supportingText: String? = null,
     isValid: Boolean,
     onSubmit: () -> Unit,
 ) {
@@ -722,7 +734,7 @@ private fun BuilderTextField(
         onValueChange = onValueChange,
         label = { Text(label) },
         placeholder = { Text(placeholder) },
-        supportingText = { Text(stringResource(R.string.help_wildcard)) },
+        supportingText = supportingText?.let { text -> { Text(text) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
