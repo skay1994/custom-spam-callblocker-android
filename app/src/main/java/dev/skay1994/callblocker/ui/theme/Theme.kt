@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import dev.skay1994.callblocker.domain.AccentColor
 
 /*
  * Superfícies são fixas (não mudam com a chave "Usar a cor do sistema"); só o grupo de
@@ -91,35 +92,29 @@ private val NeutralDarkScheme = darkColorScheme(
 fun BloqueioPessoalTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    accent: AccentColor = AccentColor.GRAY,
     content: @Composable () -> Unit,
 ) {
     val base = if (darkTheme) NeutralDarkScheme else NeutralLightScheme
 
-    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val systemRoles = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current
         val dynamic = if (darkTheme) {
             dynamicDarkColorScheme(context)
         } else {
             dynamicLightColorScheme(context)
         }
-
-        base.copy(
-            primary = dynamic.primary,
-            onPrimary = dynamic.onPrimary,
-            primaryContainer = dynamic.primaryContainer,
-            onPrimaryContainer = dynamic.onPrimaryContainer,
-            secondary = dynamic.secondary,
-            onSecondary = dynamic.onSecondary,
-            secondaryContainer = dynamic.secondaryContainer,
-            onSecondaryContainer = dynamic.onSecondaryContainer,
-            tertiary = dynamic.tertiary,
-            onTertiary = dynamic.onTertiary,
-            tertiaryContainer = dynamic.tertiaryContainer,
-            onTertiaryContainer = dynamic.onTertiaryContainer,
-        )
+        dynamic.toAccentRoles()
     } else {
-        base
+        null
     }
 
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val roles = resolveAccentRoles(
+        useSystemColor = systemRoles != null,
+        accent = accent,
+        dark = darkTheme,
+        systemRoles = systemRoles,
+    )
+
+    MaterialTheme(colorScheme = base.withAccentRoles(roles), content = content)
 }

@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -67,6 +69,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -74,6 +77,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -92,6 +96,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -110,6 +115,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.skay1994.callblocker.BuildConfig
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
@@ -118,6 +124,7 @@ import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
+import dev.skay1994.callblocker.ui.theme.roles
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
@@ -306,6 +313,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onNotifyBlockedCallsChange = viewModel::onNotifyBlockedCallsChange,
                     onUseSystemColorChange = viewModel::onUseSystemColorChange,
                     onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
+                    onAccentColorChange = viewModel::onAccentColorChange,
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     onExport = { exportLauncher.launch(EXPORT_FILE_NAME) },
                     onOpenDialer = { openDialer(context) },
@@ -601,6 +609,7 @@ private fun SettingsScreen(
     onNotifyBlockedCallsChange: (Boolean) -> Unit,
     onUseSystemColorChange: (Boolean) -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
+    onAccentColorChange: (AccentColor) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
     onOpenDialer: () -> Unit,
@@ -693,6 +702,18 @@ private fun SettingsScreen(
             )
         }
 
+        item(key = "settings-accents-title") {
+            SettingsSectionTitle(R.string.settings_accents_title)
+        }
+        items(AccentColor.entries.toList(), key = { color -> "accent-" + color.name }) { color ->
+            AccentListItem(
+                color = color,
+                selected = uiState.accentColor == color,
+                enabled = !(uiState.useSystemColor && uiState.systemColorAvailable),
+                onClick = { onAccentColorChange(color) },
+            )
+        }
+
         item(key = "settings-divider-data") { HorizontalDivider() }
 
         item(key = "settings-data-title") {
@@ -748,6 +769,53 @@ private fun SettingsScreen(
             )
         }
     }
+}
+
+@Composable
+private fun AccentListItem(
+    color: AccentColor,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val roles = color.roles(isSystemInDarkTheme())
+
+    ListItem(
+        modifier = Modifier
+            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .alpha(if (enabled) 1f else 0.5f),
+        colors = flatListItemColors(),
+        leadingContent = {
+            Surface(
+                modifier = Modifier.size(24.dp),
+                shape = CircleShape,
+                color = roles.primary,
+            ) {}
+        },
+        headlineContent = { Text(stringResource(accentLabel(color))) },
+        trailingContent = {
+            RadioButton(
+                selected = selected,
+                onClick = onClick,
+                enabled = enabled,
+            )
+        },
+    )
+}
+
+@StringRes
+private fun accentLabel(color: AccentColor): Int = when (color) {
+    AccentColor.BLUE -> R.string.accent_blue
+    AccentColor.TEAL -> R.string.accent_teal
+    AccentColor.GREEN -> R.string.accent_green
+    AccentColor.YELLOW -> R.string.accent_yellow
+    AccentColor.ORANGE -> R.string.accent_orange
+    AccentColor.RED -> R.string.accent_red
+    AccentColor.PINK -> R.string.accent_pink
+    AccentColor.PURPLE -> R.string.accent_purple
+    AccentColor.INDIGO -> R.string.accent_indigo
+    AccentColor.BROWN -> R.string.accent_brown
+    AccentColor.GRAY -> R.string.accent_gray
 }
 
 @Composable

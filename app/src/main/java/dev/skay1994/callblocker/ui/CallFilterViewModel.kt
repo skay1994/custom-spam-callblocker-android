@@ -24,6 +24,7 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
@@ -104,6 +105,7 @@ class CallFilterViewModel(
     private data class SettingsUi(
         val notifyBlockedCalls: Boolean = true,
         val useSystemColor: Boolean = true,
+        val accentColor: AccentColor = AccentColor.GRAY,
         val blocks: List<BlockLogEntry> = emptyList(),
     )
 
@@ -131,6 +133,7 @@ class CallFilterViewModel(
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
+            accentColor = settings.accentColor,
             blocks = blocks,
         )
     }
@@ -175,6 +178,7 @@ class CallFilterViewModel(
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
             systemColorAvailable = dynamicColorAvailable,
+            accentColor = current.settings.accentColor,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
             },
@@ -268,6 +272,13 @@ class CallFilterViewModel(
     fun onUseSystemColorChange(enabled: Boolean) {
         coroutineScope.launch {
             runCatching { settingsRepository.setUseSystemColor(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onAccentColorChange(color: AccentColor) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setAccentColor(color) }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }

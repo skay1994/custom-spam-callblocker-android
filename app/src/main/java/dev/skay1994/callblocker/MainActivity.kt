@@ -66,7 +66,10 @@ class MainActivity : ComponentActivity() {
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-            BloqueioPessoalTheme(dynamicColor = uiState.settingsLoaded && uiState.useSystemColor) {
+            BloqueioPessoalTheme(
+                dynamicColor = uiState.settingsLoaded && uiState.useSystemColor,
+                accent = uiState.accentColor,
+            ) {
                 CallFilterRoute(viewModel = viewModel, uiState = uiState)
             }
         }

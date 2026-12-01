@@ -21,7 +21,8 @@
   permite **liberar o número** ali mesmo (filtro ALLOW exato, com "Desfazer").
 - A lista de filtros pode ser filtrada por **Todos / Bloquear / Permitir** (estado só de UI).
 - **Notificação** de chamada bloqueada, com chave própria em Configurações (padrão ligada).
-- **Configurações**: cor do sistema (Material You) ou paleta neutra, e "Sobre".
+- **Configurações**: cor de destaque — cor do sistema (Material You) com precedência, ou
+  um dos 11 accents do app (padrão Cinza) — e "Sobre".
 
 ## O que **não** faz
 
@@ -78,9 +79,11 @@
     "O Android precisa liberar…" ou "papel indisponível"), com "Ativar bloqueio" quando falta e
     sem botão inerte quando o aparelho não oferece a triagem; a chave de proteção continua sendo
     o controle independente do usuário.
-12. **Configurações** guarda as chaves de notificação e de cor do sistema (ambas ligadas por
-    padrão) e mostra "Sobre" com versão e "Nenhum dado sai do aparelho". A cor do sistema usa
-    Material You no Android 12+; sem ele, a paleta neutra do app.
+12. **Configurações** guarda as chaves de notificação, de cor do sistema (ligada por padrão) e
+    do accent escolhido (padrão Cinza), e mostra "Sobre" com versão e "Nenhum dado sai do
+    aparelho". A cor do sistema usa Material You no Android 12+ e tem precedência quando ligada;
+    desligada, vale o accent escolhido entre Azul, Teal, Verde, Amarelo, Laranja, Vermelho, Rosa,
+    Roxo, Índigo, Marrom e Cinza. As superfícies neutras não mudam com a escolha.
 13. Importação/exportação usam o seletor de documentos do Android (sem permissão de
     armazenamento); "Abrir telefone" no menu usa `ACTION_DIAL`, sem `ACTION_CALL`.
 14. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)

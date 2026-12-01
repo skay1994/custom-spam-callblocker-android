@@ -1,6 +1,7 @@
 package dev.skay1994.callblocker.ui
 
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
@@ -24,6 +25,7 @@ data class CallFilterUiState(
     val notifyBlockedCalls: Boolean = true,
     val useSystemColor: Boolean = true,
     val systemColorAvailable: Boolean = true,
+    val accentColor: AccentColor = AccentColor.GRAY,
     val telemarketingModelAvailable: Boolean = false,
     val internationalModelAvailable: Boolean = false,
     val message: UiMessage? = null,

@@ -15,6 +15,7 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.CallDecisionEngine
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
@@ -111,6 +112,7 @@ class CallFilterViewModelTest {
 
         var notifySet: Boolean? = null
         var systemColorSet: Boolean? = null
+        var accentSet: AccentColor? = null
 
         override suspend fun setNotifyBlockedCalls(enabled: Boolean) {
             notifySet = enabled
@@ -120,6 +122,11 @@ class CallFilterViewModelTest {
         override suspend fun setUseSystemColor(enabled: Boolean) {
             systemColorSet = enabled
             state.value = state.value.copy(useSystemColor = enabled)
+        }
+
+        override suspend fun setAccentColor(color: AccentColor) {
+            accentSet = color
+            state.value = state.value.copy(accentColor = color)
         }
     }
 
@@ -474,6 +481,19 @@ class CallFilterViewModelTest {
 
         assertEquals(false, settings.systemColorSet)
         assertFalse(viewModel.uiState.value.useSystemColor)
+    }
+
+    @Test
+    fun `accent choice is persisted and exposed`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        assertEquals(AccentColor.GRAY, viewModel.uiState.value.accentColor)
+
+        viewModel.onAccentColorChange(AccentColor.BLUE)
+
+        assertEquals(AccentColor.BLUE, settings.accentSet)
+        assertEquals(AccentColor.BLUE, viewModel.uiState.value.accentColor)
     }
 
     @Test
