@@ -34,6 +34,8 @@ data class CallFilterUiState(
     val accentColor: AccentColor = AccentColor.GRAY,
     val telemarketingModelAvailable: Boolean = false,
     val internationalModelAvailable: Boolean = false,
+    val notInContactsModelAvailable: Boolean = false,
+    val hasNotInContactsBlock: Boolean = false,
     val exportSheetVisible: Boolean = false,
     val pendingImport: ImportPreview? = null,
     val message: UiMessage? = null,

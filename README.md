@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 256 testes JVM |
+| Testes | JUnit 4 — 266 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -42,15 +42,16 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 ## O que faz
 
 - Bloqueia **chamadas recebidas** por filtros locais.
-- Filtros por **DDD inteiro**, **prefixo inicial** ("começa com"), **chamadas internacionais** e
-  **personalizado** com `*`.
+- Filtros por **DDD inteiro**, **prefixo inicial** ("começa com"), **chamadas internacionais**,
+  **fora da agenda** (toda chamada que chega ao serviço) e **personalizado** com `*`.
 - Cada filtro tem ação (Bloquear/Permitir), estado individual (liga/desliga) e uma descrição livre.
 - **Permitir vence Bloquear**: uma exceção (ex.: DDD 31) libera o número mesmo com outro filtro
   bloqueando.
 - Chave única de **pausa** da proteção, com efeito imediato e sem confirmação.
 - **Exporta e importa por partes**: tudo (configuração + registro), só a configuração de
   bloqueio ou só o registro de chamadas, em JSON; listas `.txt` também podem ser importadas.
-- Modelos de um toque para recriar os filtros padrão apagados por engano.
+- Modelos de um toque para recriar os filtros padrão apagados por engano e para criar o
+  filtro **Fora da agenda** (que não vem instalado).
 - **Três telas** no menu lateral: Início, Bloqueios e Configurações.
 - **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
   padrão) e o horário; dá para limpar com confirmação.
@@ -77,7 +78,8 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 O menu lateral (hambúrguer na barra superior) alterna entre:
 
 - **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
-  criar.
+  criar. Abaixo de "Filtros", uma linha lembra que Permitir vence Bloquear; no chip **Todos** as
+  regras Permitir aparecem antes das Bloquear, sem mudar a decisão.
 - **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
   botão **Limpar** com confirmação.
 - **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
@@ -87,9 +89,11 @@ O menu lateral (hambúrguer na barra superior) alterna entre:
 
 Na tela principal, o botão flutuante **+** abre o modal "Novo filtro":
 
-1. **Tipo**: DDD inteiro, Começa com, Chamadas de fora do Brasil ou Personalizado.
+1. **Tipo**: DDD inteiro, Começa com, Chamadas de fora do Brasil, Fora da agenda ou
+   Personalizado.
 2. **Campos do tipo** — para DDD, aceita vários de uma vez (`11, 21`); para "Começa com", os
-   dígitos iniciais; para personalizado, o padrão com `*`.
+   dígitos iniciais; para personalizado, o padrão com `*`; "Fora da agenda" e Internacional
+   não têm campo.
 3. **Ação**: Bloquear ou Permitir.
 4. **Descrição** (opcional, 80 caracteres) — aparece como subtítulo na lista.
 
@@ -119,6 +123,7 @@ Regras do formato:
 - Começa com `0303` → `550303*`
 - Personalizado `3198333*` → `553198333*`
 - Internacional → sem padrão (`kind: INTERNATIONAL`)
+- Fora da agenda → sem padrão (`kind: NOT_IN_CONTACTS`, `pattern: ""`)
 
 ### Exportar e importar
 
@@ -171,7 +176,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 256 testes
+./gradlew testDebugUnitTest    # 266 testes
 ./gradlew lintDebug
 ```
 

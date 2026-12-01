@@ -236,12 +236,14 @@ class CallFilterViewModelTest {
         settingsRepository = settingsRepository,
         dynamicColorAvailable = dynamicColorAvailable,
         permitDescription = "Permitido pelo registro",
+        notInContactsDescription = NOT_IN_CONTACTS_DESCRIPTION,
         scope = CoroutineScope(Dispatchers.Unconfined),
         backgroundDispatcher = Dispatchers.Unconfined,
     )
 
     private companion object {
         const val DEFAULT_DESCRIPTION = "Telemarketing (prefixo 0303)"
+        const val NOT_IN_CONTACTS_DESCRIPTION = "Fora da agenda"
     }
 
     private fun telemarketingRule() = FilterRule(
@@ -250,6 +252,14 @@ class CallFilterViewModelTest {
         action = FilterAction.BLOCK,
         kind = RuleKind.PREFIX,
         description = "Telemarketing (prefixo 0303)",
+    )
+
+    private fun notInContactsRule() = FilterRule(
+        id = "not-in-contacts",
+        pattern = "",
+        action = FilterAction.BLOCK,
+        kind = RuleKind.NOT_IN_CONTACTS,
+        description = NOT_IN_CONTACTS_DESCRIPTION,
     )
 
     private fun internationalRule() = FilterRule(
@@ -649,6 +659,7 @@ class CallFilterViewModelTest {
 
         assertFalse(viewModel.uiState.value.telemarketingModelAvailable)
         assertFalse(viewModel.uiState.value.internationalModelAvailable)
+        assertTrue(viewModel.uiState.value.notInContactsModelAvailable)
 
         viewModel.addTelemarketingModel()
         viewModel.addInternationalModel()
@@ -694,6 +705,54 @@ class CallFilterViewModelTest {
         assertEquals(RuleKind.INTERNATIONAL, added.kind)
         assertNull(added.description)
         assertFalse(viewModel.uiState.value.sheetVisible)
+    }
+
+    @Test
+    fun `not in contacts model creates the block filter with its description`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(telemarketingRule(), internationalRule()), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        assertTrue(viewModel.uiState.value.notInContactsModelAvailable)
+        viewModel.openCreateSheet()
+        viewModel.addNotInContactsModel()
+
+        val added = repository.addedRules.orEmpty().single()
+        assertEquals("", added.pattern)
+        assertEquals(FilterAction.BLOCK, added.action)
+        assertEquals(RuleKind.NOT_IN_CONTACTS, added.kind)
+        assertEquals(NOT_IN_CONTACTS_DESCRIPTION, added.description)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+    }
+
+    @Test
+    fun `not in contacts model does not duplicate an existing rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(notInContactsRule()), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        assertFalse(viewModel.uiState.value.notInContactsModelAvailable)
+        assertTrue(viewModel.uiState.value.hasNotInContactsBlock)
+
+        viewModel.openCreateSheet()
+        viewModel.addNotInContactsModel()
+
+        assertNull(repository.addedRules)
+        assertTrue(viewModel.uiState.value.sheetVisible)
+    }
+
+    @Test
+    fun `not in contacts highlight only follows the block rule`() {
+        val allow = notInContactsRule().copy(id = "allow-not-in-contacts", action = FilterAction.ALLOW)
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(allow), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        assertFalse(viewModel.uiState.value.hasNotInContactsBlock)
+        assertTrue(viewModel.uiState.value.notInContactsModelAvailable)
     }
 
     @Test

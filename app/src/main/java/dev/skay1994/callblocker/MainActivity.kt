@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                     settingsRepository = settingsRepository,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                     permitDescription = getString(R.string.permit_from_log_description),
+                    notInContactsDescription = getString(R.string.model_not_in_contacts_title),
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

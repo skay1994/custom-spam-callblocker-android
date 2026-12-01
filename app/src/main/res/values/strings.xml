@@ -60,6 +60,8 @@
     <string name="protection_paused_support">As regras abaixo valem quando o bloqueio estiver ligado.</string>
 
     <string name="rules_header">Filtros</string>
+    <string name="rules_priority">Permitir vence bloquear. Sem regra correspondente, a chamada passa.</string>
+    <string name="rules_priority_not_in_contacts">Fora da agenda bloqueia toda chamada que não é de contato.</string>
     <string name="rules_filter_all">Todos</string>
     <string name="rules_filter_block">Bloqueio</string>
     <string name="rules_filter_allow">Permissão</string>
@@ -94,10 +96,12 @@
     <string name="builder_kind_ddd">DDD inteiro</string>
     <string name="builder_kind_prefix">Começa com</string>
     <string name="builder_kind_international">Internacional</string>
+    <string name="builder_kind_not_in_contacts">Fora da agenda</string>
     <string name="builder_kind_pattern">Personalizado</string>
     <string name="builder_help_ddd">Bloqueia qualquer número com este DDD.</string>
     <string name="builder_help_prefix">Filtra números que começam com esses dígitos.</string>
     <string name="builder_help_international">Chamadas de fora do Brasil.</string>
+    <string name="builder_help_not_in_contacts">Bloqueia toda chamada que chega ao serviço; o Android não entrega chamadas de contatos.</string>
     <string name="builder_help_pattern">Você escreve o padrão; use * para qualquer quantidade de dígitos.</string>
 
     <string name="field_ddd">Número do DDD</string>
@@ -131,8 +135,10 @@
     <string name="rule_type_ddd">DDD</string>
     <string name="rule_type_prefix">Prefixo</string>
     <string name="rule_type_international">Internacional</string>
+    <string name="rule_type_not_in_contacts">Fora da agenda</string>
     <string name="rule_type_pattern">Personalizado</string>
     <string name="rule_international_title">Chamadas de fora do Brasil</string>
+    <string name="rule_not_in_contacts_title">Chamadas fora da agenda</string>
     <string name="rule_action_and_description">%1$s • %2$s</string>
     <string name="rule_source_label">Origem: %1$s</string>
     <string name="default_rule_description">Telemarketing (prefixo 0303)</string>
@@ -141,6 +147,8 @@
     <string name="model_create_support">Recriar filtro padrão</string>
     <string name="model_restore">Recriar</string>
     <string name="model_international_title">Chamadas internacionais</string>
+    <string name="model_not_in_contacts_title">Fora da agenda</string>
+    <string name="model_not_in_contacts_support">Bloqueia toda chamada que não é de contato.</string>
     <string name="section_create_from_scratch">Criar do zero</string>
 
     <string name="snackbar_export_done">Arquivo exportado</string>

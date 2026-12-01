@@ -14,8 +14,8 @@ data class RuleKey(
         fun of(rule: FilterRule): RuleKey = of(rule.kind, rule.pattern, rule.action)
 
         fun of(kind: RuleKind, pattern: String, action: FilterAction): RuleKey =
-            if (kind == RuleKind.INTERNATIONAL) {
-                RuleKey(kind = RuleKind.INTERNATIONAL, pattern = "", action = action)
+            if (kind == RuleKind.INTERNATIONAL || kind == RuleKind.NOT_IN_CONTACTS) {
+                RuleKey(kind = kind, pattern = "", action = action)
             } else {
                 RuleKey(
                     kind = null,
