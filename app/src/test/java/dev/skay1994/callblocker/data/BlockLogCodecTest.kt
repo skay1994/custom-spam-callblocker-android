@@ -43,10 +43,14 @@ class BlockLogCodecTest {
                 blockedAt = 10L,
                 description = "Trabalho",
                 kind = RuleKind.DDD,
+                id = "entry-1",
             ),
         )
 
-        assertEquals(entries, BlockLogCodec.decode(BlockLogCodec.encode(entries)))
+        val decoded = BlockLogCodec.decode(BlockLogCodec.encode(entries))
+
+        assertEquals(entries, decoded)
+        assertEquals("entry-1", decoded.single().id)
     }
 
     @Test
@@ -59,6 +63,7 @@ class BlockLogCodecTest {
         assertEquals("553198333*", entry.pattern)
         assertNull(entry.description)
         assertNull(entry.kind)
+        assertEquals("", entry.id)
     }
 
     @Test

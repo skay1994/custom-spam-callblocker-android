@@ -5,11 +5,13 @@ object PhoneNumberFormatter {
     private const val COUNTRY_CODE = "55"
 
     fun forDisplay(e164Digits: String): String {
-        if (!e164Digits.startsWith(COUNTRY_CODE) || e164Digits.length !in 12..13) {
-            return "+$e164Digits"
+        val digits = e164Digits.removePrefix("00")
+
+        if (!digits.startsWith(COUNTRY_CODE) || digits.length !in 12..13) {
+            return "+$digits"
         }
 
-        val national = e164Digits.removePrefix(COUNTRY_CODE)
+        val national = digits.removePrefix(COUNTRY_CODE)
         if (national.startsWith("0")) return "+$COUNTRY_CODE $national"
 
         val ddd = national.take(2)

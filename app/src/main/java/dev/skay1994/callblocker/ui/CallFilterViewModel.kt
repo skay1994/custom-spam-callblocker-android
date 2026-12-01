@@ -75,7 +75,7 @@ class CallFilterViewModel(
     private val message = MutableStateFlow<UiMessage?>(null)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
-    private var pendingUndoRuleId: String? = null
+    private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -98,6 +98,7 @@ class CallFilterViewModel(
     private data class Frame(
         val loaded: Boolean = false,
         val screen: Screen = Screen.HOME,
+        val settingsLoaded: Boolean = false,
     )
 
     private data class SettingsUi(
@@ -114,14 +115,16 @@ class CallFilterViewModel(
         val settings: SettingsUi = SettingsUi(),
     )
 
-    private val settingsState: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
-        scope = coroutineScope,
-        started = SharingStarted.Eagerly,
-        initialValue = AppSettings(),
-    )
+    private val settingsState: StateFlow<AppSettings> = settingsRepository.settings
+        .onEach { settingsLoaded.value = true }
+        .stateIn(
+            scope = coroutineScope,
+            started = SharingStarted.Eagerly,
+            initialValue = AppSettings(),
+        )
 
-    private val frame: Flow<Frame> = combine(loaded, screen) { isLoaded, current ->
-        Frame(loaded = isLoaded, screen = current)
+    private val frame: Flow<Frame> = combine(loaded, screen, settingsLoaded) { isLoaded, current, ready ->
+        Frame(loaded = isLoaded, screen = current, settingsLoaded = ready)
     }
 
     private val settingsUi: Flow<SettingsUi> = combine(settingsState, blockLog.entries) { settings, blocks ->
@@ -156,6 +159,7 @@ class CallFilterViewModel(
         CallFilterUiState(
             isLoading = !current.frame.loaded,
             currentScreen = current.frame.screen,
+            settingsLoaded = current.frame.settingsLoaded,
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
             sheetVisible = current.sheet.visible,
@@ -168,11 +172,6 @@ class CallFilterViewModel(
             screeningRoleAvailable = current.role.available,
             screeningRoleHeld = current.role.held,
             recentBlocks = current.settings.blocks,
-            allowedNumbers = state.rules
-                .filter { rule -> rule.action == FilterAction.ALLOW }
-                .map { rule -> rule.pattern }
-                .filter { pattern -> isAllowableNumber(pattern) }
-                .toSet(),
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
             systemColorAvailable = dynamicColorAvailable,
@@ -202,12 +201,16 @@ class CallFilterViewModel(
     }
 
     fun onAllowNumberFromLog(entry: BlockLogEntry) {
+        // Chamadas internacionais ficam sem a ação; só número brasileiro vira ALLOW exato.
         if (!isAllowableNumber(entry.number)) return
+
+        val canonicalNumber = RulePatternCodec.fromStored(entry.number, RuleKind.PATTERN) ?: return
+        if (!isAllowableNumber(canonicalNumber)) return
 
         val ruleId = UUID.randomUUID().toString()
         val rule = FilterRule(
             id = ruleId,
-            pattern = entry.number,
+            pattern = canonicalNumber,
             action = FilterAction.ALLOW,
             kind = RuleKind.PATTERN,
             description = permitDescription,
@@ -216,8 +219,11 @@ class CallFilterViewModel(
         coroutineScope.launch {
             runCatching { repository.add(rule) }.onSuccess { result ->
                 if (result.added > 0) {
-                    pendingUndoRuleId = ruleId
-                    postTextWithAction(R.string.snackbar_number_allowed, R.string.action_undo)
+                    postTextWithAction(
+                        resId = R.string.snackbar_number_allowed,
+                        actionLabelResId = R.string.action_undo,
+                        actionPayload = ruleId,
+                    )
                 } else {
                     postText(R.string.snackbar_duplicate_rule)
                 }
@@ -227,15 +233,21 @@ class CallFilterViewModel(
         }
     }
 
-    fun onMessageAction() {
-        val ruleId = pendingUndoRuleId ?: return
-        pendingUndoRuleId = null
+    fun onMessageAction(message: UiMessage) {
+        val ruleId = message.actionPayload ?: return
 
         coroutineScope.launch {
             runCatching { repository.remove(ruleId) }
                 .onSuccess { postText(R.string.snackbar_allow_undone) }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        if (granted) return
+
+        onNotifyBlockedCallsChange(false)
+        postText(R.string.snackbar_notification_permission_denied)
     }
 
     fun onScreeningRoleRequestFailed() {
@@ -514,12 +526,17 @@ class CallFilterViewModel(
         }
     }
 
-    private fun postTextWithAction(@StringRes resId: Int, @StringRes actionLabelResId: Int) {
+    private fun postTextWithAction(
+        @StringRes resId: Int,
+        @StringRes actionLabelResId: Int,
+        actionPayload: String,
+    ) {
         lastMessageId += 1
         message.value = UiMessage.Text(
             textResId = resId,
             id = lastMessageId,
             actionLabelResId = actionLabelResId,
+            actionPayload = actionPayload,
         )
     }
 

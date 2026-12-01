@@ -3,6 +3,11 @@ package dev.skay1994.callblocker.data
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
+import java.io.IOException
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -50,6 +55,28 @@ class SettingsPreferencesTest {
 
         preferences.applyUseSystemColor(true)
         assertTrue(preferences.toAppSettings().useSystemColor)
+    }
+
+    @Test
+    fun `read failure keeps the last known settings`() = runBlocking {
+        val off = AppSettings(notifyBlockedCalls = false, useSystemColor = false)
+        val failing = flow<AppSettings> {
+            emit(off)
+            throw IOException("leitura falhou")
+        }
+
+        val emissions = failing.keepLastOnFailure().toList()
+
+        assertEquals(listOf(off, off), emissions)
+    }
+
+    @Test
+    fun `read failure before any value falls back to defaults`() = runBlocking {
+        val failing = flow<AppSettings> { throw IOException("leitura falhou") }
+
+        val emissions = failing.keepLastOnFailure().toList()
+
+        assertEquals(listOf(DefaultAppSettings), emissions)
     }
 
     @Test

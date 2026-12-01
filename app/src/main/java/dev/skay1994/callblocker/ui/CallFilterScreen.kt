@@ -111,11 +111,11 @@ import dev.skay1994.callblocker.domain.PhoneNumberFormatter
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
+import dev.skay1994.callblocker.domain.isNumberAllowed
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
-private const val ITEMS_BEFORE_RULES = 4
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -168,7 +168,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 actionLabel = actionLabel,
             )
             if (result == SnackbarResult.ActionPerformed) {
-                viewModel.onMessageAction()
+                viewModel.onMessageAction(current)
             }
         }
     }
@@ -180,9 +180,13 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         actionFilter = RuleActionFilter.ALL
         if (uiState.rules.isEmpty()) return@LaunchedEffect
 
-        val roleCardItems = if (uiState.screeningRoleHeld) 0 else 1
+        // Índice calculado do estado real: proteção + cabeçalho + chips, mais o cartão
+        // do papel quando ele falta.
+        var itemsBeforeRules = 3
+        if (!uiState.screeningRoleHeld) itemsBeforeRules += 1
+
         val total = listState.layoutInfo.totalItemsCount
-        val target = ITEMS_BEFORE_RULES + roleCardItems + uiState.rules.size - 1
+        val target = itemsBeforeRules + uiState.rules.size - 1
         if (total > 0) {
             listState.animateScrollToItem(target.coerceIn(0, total - 1))
         }
@@ -264,7 +268,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 )
                 Screen.BLOCKS -> BlockLogScreen(
                     blocks = uiState.recentBlocks,
-                    allowedNumbers = uiState.allowedNumbers,
+                    rules = uiState.rules,
                     innerPadding = innerPadding,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
                     onClear = viewModel::clearBlockLog,
@@ -274,6 +278,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     innerPadding = innerPadding,
                     onNotifyBlockedCallsChange = viewModel::onNotifyBlockedCallsChange,
                     onUseSystemColorChange = viewModel::onUseSystemColorChange,
+                    onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     onExport = { exportLauncher.launch(EXPORT_FILE_NAME) },
                     onOpenDialer = { openDialer(context) },
@@ -402,7 +407,7 @@ private fun HomeScreen(
 @Composable
 private fun BlockLogScreen(
     blocks: List<BlockLogEntry>,
-    allowedNumbers: Set<String>,
+    rules: List<FilterRule>,
     innerPadding: PaddingValues,
     onAllowNumber: (BlockLogEntry) -> Unit,
     onClear: () -> Unit,
@@ -444,11 +449,14 @@ private fun BlockLogScreen(
             }
             itemsIndexed(
                 items = latest,
-                key = { _, entry -> "block-${entry.blockedAt}-${entry.number}-${entry.pattern}" },
+                key = { index, entry ->
+                    entry.id.takeIf { id -> id.isNotEmpty() }
+                        ?: "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
+                },
             ) { _, entry ->
                 BlockLogRow(
                     entry = entry,
-                    alreadyAllowed = entry.number in allowedNumbers,
+                    alreadyAllowed = isNumberAllowed(entry.number, rules),
                     onAllow = { onAllowNumber(entry) },
                 )
             }
@@ -534,6 +542,7 @@ private fun SettingsScreen(
     innerPadding: PaddingValues,
     onNotifyBlockedCallsChange: (Boolean) -> Unit,
     onUseSystemColorChange: (Boolean) -> Unit,
+    onNotificationPermissionResult: (Boolean) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
     onOpenDialer: () -> Unit,
@@ -551,6 +560,7 @@ private fun SettingsScreen(
         permissionRequested = true
         permissionGranted = granted
         notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        onNotificationPermissionResult(granted)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -572,7 +582,7 @@ private fun SettingsScreen(
             val systemBlocked = !permissionGranted && permissionRequested ||
                 (permissionGranted && !notificationsEnabled)
             val denied: (@Composable () -> Unit)? = if (uiState.notifyBlockedCalls && systemBlocked) {
-                { Text(stringResource(R.string.settings_notify_denied)) }
+                { Text(stringResource(R.string.settings_notify_blocked)) }
             } else {
                 null
             }

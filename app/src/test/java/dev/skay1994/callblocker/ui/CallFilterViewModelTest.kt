@@ -50,6 +50,7 @@ class CallFilterViewModelTest {
         var addedRules: List<FilterRule>? = null
         var updatedRule: FilterRule? = null
         var removedId: String? = null
+        val removedIds = mutableListOf<String>()
         var importResult: JsonImportResult = JsonImportResult.Imported(1, 0, 0)
         var addResult: RuleAddResult = RuleAddResult(added = 1, duplicates = 0)
         var updateResult: RuleUpdateResult = RuleUpdateResult.Updated
@@ -76,6 +77,7 @@ class CallFilterViewModelTest {
         override suspend fun remove(ruleId: String) {
             failure?.let { throw it }
             removedId = ruleId
+            removedIds += ruleId
         }
 
         override suspend fun setEnabled(ruleId: String, enabled: Boolean) {
@@ -329,26 +331,7 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `allowed numbers are exposed for the log action`() {
-        val repository = FakeRuleRepository(
-            RuleStoreState(
-                rules = listOf(
-                    FilterRule(
-                        id = "allow",
-                        pattern = "5531983334444",
-                        action = FilterAction.ALLOW,
-                    ),
-                ),
-                protectionEnabled = true,
-            ),
-        )
-        val viewModel = viewModel(repository)
-
-        assertTrue("5531983334444" in viewModel.uiState.value.allowedNumbers)
-    }
-
-    @Test
-    fun `undo removes exactly the created allow rule`() {
+    fun `allow rule pattern is stored in the canonical form`() {
         val repository = FakeRuleRepository(
             RuleStoreState(rules = emptyList(), protectionEnabled = true),
         )
@@ -357,25 +340,81 @@ class CallFilterViewModelTest {
         viewModel.onAllowNumberFromLog(
             BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
         )
-        val createdId = repository.addedRules?.single()?.id
 
-        viewModel.onMessageAction()
+        val rule = repository.addedRules?.single()
+        assertEquals("5531983334444", rule?.pattern)
+        assertFalse(rule?.pattern.orEmpty().contains("*"))
+    }
 
-        assertEquals(createdId, repository.removedId)
+    @Test
+    fun `undo is bound to the message that created the rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+        val firstMessage = viewModel.uiState.value.message as UiMessage.Text
+        val firstRuleId = firstMessage.actionPayload
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983335555", pattern = "553198333*", blockedAt = 2L),
+        )
+        val secondMessage = viewModel.uiState.value.message as UiMessage.Text
+
+        viewModel.onMessageAction(firstMessage)
+
+        assertEquals(listOf(firstRuleId), repository.removedIds)
+
+        viewModel.onMessageAction(secondMessage)
+
         assertEquals(
-            R.string.snackbar_allow_undone,
+            listOf(firstRuleId, secondMessage.actionPayload),
+            repository.removedIds,
+        )
+    }
+
+    @Test
+    fun `message without a payload does not remove anything`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onMessageAction(UiMessage.Text(R.string.snackbar_export_done))
+
+        assertTrue(repository.removedIds.isEmpty())
+    }
+
+    @Test
+    fun `denied notification permission turns the setting off`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onNotificationPermissionResult(false)
+
+        assertEquals(false, settings.notifySet)
+        assertFalse(viewModel.uiState.value.notifyBlockedCalls)
+        assertEquals(
+            R.string.snackbar_notification_permission_denied,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
     }
 
     @Test
-    fun `undo without a pending rule does nothing`() {
-        val repository = FakeRuleRepository()
-        val viewModel = viewModel(repository)
+    fun `granted notification permission changes nothing`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
 
-        viewModel.onMessageAction()
+        viewModel.onNotificationPermissionResult(true)
 
-        assertNull(repository.removedId)
+        assertNull(settings.notifySet)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `settings loaded is exposed for the theme`() {
+        assertTrue(viewModel().uiState.value.settingsLoaded)
     }
 
     @Test

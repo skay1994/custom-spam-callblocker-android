@@ -11,6 +11,7 @@ data class BlockLogEntry(
     val blockedAt: Long,
     val description: String? = null,
     val kind: RuleKind? = null,
+    val id: String = "",
 )
 
 interface BlockLog {

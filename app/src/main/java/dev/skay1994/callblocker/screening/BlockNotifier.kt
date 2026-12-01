@@ -15,10 +15,12 @@ import dev.skay1994.callblocker.MainActivity
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.domain.PhoneNumberFormatter
+import java.util.concurrent.atomic.AtomicInteger
 
 object BlockNotifier {
 
     private const val CHANNEL_ID = "blocked_calls"
+    private val notificationIds = AtomicInteger(0)
 
     fun publish(context: Context, entry: BlockLogEntry, filterLabel: String, enabled: Boolean) {
         val notification = BlockNotificationPlanner.plan(
@@ -57,12 +59,13 @@ object BlockNotifier {
             .setContentText(notification.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .build()
 
         try {
-            manager.notify(entry.blockedAt.toInt(), built)
+            manager.notify(notificationIds.incrementAndGet(), built)
         } catch (exception: SecurityException) {
             // Notificação bloqueada pelo sistema; a chamada já foi tratada.
         }

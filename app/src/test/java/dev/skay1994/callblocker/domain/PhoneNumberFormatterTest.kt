@@ -24,4 +24,10 @@ class PhoneNumberFormatterTest {
     fun `foreign number gets a leading plus`() {
         assertEquals("+14155550100", PhoneNumberFormatter.forDisplay("14155550100"))
     }
+
+    @Test
+    fun `international dialing prefix is not shown`() {
+        assertEquals("+442079460018", PhoneNumberFormatter.forDisplay("00442079460018"))
+        assertEquals("+55 31 98333-4444", PhoneNumberFormatter.forDisplay("005531983334444"))
+    }
 }

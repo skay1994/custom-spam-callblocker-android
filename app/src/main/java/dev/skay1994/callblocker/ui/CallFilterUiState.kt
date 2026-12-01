@@ -8,6 +8,7 @@ import dev.skay1994.callblocker.domain.RuleKind
 data class CallFilterUiState(
     val isLoading: Boolean = true,
     val currentScreen: Screen = Screen.HOME,
+    val settingsLoaded: Boolean = false,
     val protectionEnabled: Boolean = true,
     val rules: List<FilterRule> = emptyList(),
     val sheetVisible: Boolean = false,
@@ -20,7 +21,6 @@ data class CallFilterUiState(
     val screeningRoleAvailable: Boolean = false,
     val screeningRoleHeld: Boolean = false,
     val recentBlocks: List<BlockLogEntry> = emptyList(),
-    val allowedNumbers: Set<String> = emptySet(),
     val notifyBlockedCalls: Boolean = true,
     val useSystemColor: Boolean = true,
     val systemColorAvailable: Boolean = true,

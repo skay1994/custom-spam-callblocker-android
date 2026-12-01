@@ -23,7 +23,7 @@
 
     <string name="settings_section_notifications">Notificações</string>
     <string name="settings_notify_title">Notificar chamadas bloqueadas</string>
-    <string name="settings_notify_denied">O Android bloqueou as notificações deste app. A chave fica ligada, mas nada será exibido.</string>
+    <string name="settings_notify_blocked">O sistema está bloqueando as notificações deste app.</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
@@ -125,6 +125,7 @@
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
     <string name="snackbar_rule_updated">Filtro atualizado</string>
     <string name="snackbar_number_allowed">Número liberado</string>
+    <string name="snackbar_notification_permission_denied">Notificação desativada: o Android não deu permissão.</string>
     <string name="snackbar_allow_undone">Filtro de permissão removido</string>
     <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>
     <string name="snackbar_rule_deleted">Filtro excluído</string>
