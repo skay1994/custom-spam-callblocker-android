@@ -50,7 +50,15 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build, test and lint
-        run: ./gradlew assembleDebug testDebugUnitTest lintDebug
+        run: |
+          VERSION_ARGS=()
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION_NAME"
+            VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+            VERSION_ARGS=(-PappVersionName="$VERSION_NAME" -PappVersionCode="$VERSION_CODE")
+          fi
+          ./gradlew "${VERSION_ARGS[@]}" assembleDebug testDebugUnitTest lintDebug
 
       - name: Name the debug APK
         run: |
