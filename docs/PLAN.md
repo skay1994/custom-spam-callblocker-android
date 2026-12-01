@@ -15,7 +15,8 @@
 - **Permitir vence bloquear.** Sem correspondência, a chamada passa.
 - Chave única de **pausa** da proteção, sem confirmação e sem prazo para reativar.
 - Importa e exporta filtros (JSON) e importa listas simples (`.txt`, um padrão por linha).
-- Fontes externas opcionais: só baixa a lista que o usuário ativar; a decisão continua local.
+- Importa listas de números por arquivo. Fontes externas com download automático **não** estão
+  implementadas nesta versão: o app não tem permissão de rede.
 
 ## O que **não** faz
 
