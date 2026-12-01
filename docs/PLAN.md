@@ -40,7 +40,9 @@
    Regras de padrão só valem para números brasileiros; a regra Internacional casa o resto.
 4. Contatos não chegam ao serviço (o próprio Android os exclui), então não é preciso permissão de contatos.
 5. Filtros ficam persistidos no aparelho (DataStore) e são criados/editados em uma única tela
-   Material 3 (FAB + modal), sem diálogos.
+   Material 3 (FAB + modal), sem diálogos. O modal de criação tem modelos de um toque
+   ("Telemarketing (prefixo 0303)" e "Chamadas internacionais") para recriar filtros
+   apagados por engano; um modelo já existente aparece como "já existe".
 6. Importação/exportação usam o seletor de documentos do Android (sem permissão de armazenamento).
 
 ## Modelo de um filtro
@@ -90,6 +92,8 @@ Se o usuário apagar tudo, eles não voltam.
 - O zero de tronco só é removido quando o resto tem 10–11 dígitos e começa com um DDD
   brasileiro válido; por isso `031983334444` vira `5531983334444`, mas `03031234567`
   permanece `5503031234567`.
+- O zero de tronco antes do código do país também é removido: `055 31 98333-4444` vira
+  `5531983334444`, igual a `0055 31 98333-4444` e a `+55 31 98333-4444`.
 
 ## Etapas
 

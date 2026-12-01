@@ -29,10 +29,17 @@ object PhoneNumberNormalizer {
             } else {
                 foreign(digits)
             }
-            digits.startsWith(COUNTRY_CODE) &&
-                digits.length in BRAZILIAN_WITH_COUNTRY_CODE_MIN_LENGTH..BRAZILIAN_WITH_COUNTRY_CODE_MAX_LENGTH ->
-                brazilian(digits.removePrefix(COUNTRY_CODE))
-            else -> brazilian(digits)
+            else -> {
+                val withoutTrunk = digits.removePrefix(TRUNK_PREFIX)
+                val carriesCountryCode = withoutTrunk.startsWith(COUNTRY_CODE) &&
+                    withoutTrunk.length in
+                    BRAZILIAN_WITH_COUNTRY_CODE_MIN_LENGTH..BRAZILIAN_WITH_COUNTRY_CODE_MAX_LENGTH
+                if (carriesCountryCode) {
+                    brazilian(withoutTrunk.removePrefix(COUNTRY_CODE))
+                } else {
+                    brazilian(digits)
+                }
+            }
         }
     }
 

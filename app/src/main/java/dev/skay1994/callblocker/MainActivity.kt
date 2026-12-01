@@ -32,7 +32,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             BloqueioPessoalTheme {
                 val viewModel: CallFilterViewModel = viewModel(
-                    factory = CallFilterViewModel.factory(repository, documents),
+                    factory = CallFilterViewModel.factory(
+                        repository = repository,
+                        documents = documents,
+                        prefixDescription = getString(R.string.default_rule_description),
+                    ),
                 )
                 CallFilterRoute(viewModel)
             }

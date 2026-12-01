@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.DefaultFilters
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.JsonImportResult
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 class CallFilterViewModel(
     private val repository: RuleRepository,
     private val documents: DocumentIO,
+    private val prefixDescription: String,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -84,6 +86,12 @@ class CallFilterViewModel(
             draftDescription = draft.description,
             draftAction = draft.action,
             scrollToEndSignal = scrollSignal,
+            telemarketingModelAvailable = state.rules.none { rule ->
+                rule.pattern == DefaultFilters.TELEMARKETING_PATTERN && rule.action == FilterAction.BLOCK
+            },
+            internationalModelAvailable = state.rules.none { rule ->
+                rule.kind == RuleKind.INTERNATIONAL && rule.action == FilterAction.BLOCK
+            },
             message = currentMessage,
         )
     }.stateIn(
@@ -139,6 +147,43 @@ class CallFilterViewModel(
         sheet.value = sheet.value.copy(action = action)
     }
 
+    fun addTelemarketingModel() {
+        val exists = ruleState.value.rules.any { rule ->
+            rule.pattern == DefaultFilters.TELEMARKETING_PATTERN && rule.action == FilterAction.BLOCK
+        }
+        if (exists) return
+
+        createRules(
+            listOf(
+                FilterRule(
+                    id = UUID.randomUUID().toString(),
+                    pattern = DefaultFilters.TELEMARKETING_PATTERN,
+                    action = FilterAction.BLOCK,
+                    kind = RuleKind.PREFIX,
+                    description = FilterRule.normalizeDescription(prefixDescription),
+                ),
+            ),
+        )
+    }
+
+    fun addInternationalModel() {
+        val exists = ruleState.value.rules.any { rule ->
+            rule.kind == RuleKind.INTERNATIONAL && rule.action == FilterAction.BLOCK
+        }
+        if (exists) return
+
+        createRules(
+            listOf(
+                FilterRule(
+                    id = UUID.randomUUID().toString(),
+                    pattern = "",
+                    action = FilterAction.BLOCK,
+                    kind = RuleKind.INTERNATIONAL,
+                ),
+            ),
+        )
+    }
+
     fun submitDraft() {
         val draft = sheet.value
         val patterns = RuleDraftParser.parse(draft.kind, draft.input) ?: return
@@ -167,20 +212,24 @@ class CallFilterViewModel(
                 }
             }
         } else {
-            coroutineScope.launch {
-                runCatching {
-                    repository.addAll(draftModels(patterns, draft, description))
-                }.onSuccess { result ->
-                    if (result.added > 0) {
-                        sheet.value = SheetDraft()
-                        scrollToEndSignal.value += 1
-                        postQuantity(R.plurals.added_filters, result.added, result.added)
-                    } else {
-                        postText(R.string.snackbar_duplicate_rule)
-                    }
-                }.onFailure {
-                    postText(R.string.snackbar_save_failed)
+            createRules(draftModels(patterns, draft, description))
+        }
+    }
+
+    private fun createRules(rules: List<FilterRule>) {
+        if (rules.isEmpty()) return
+
+        coroutineScope.launch {
+            runCatching { repository.addAll(rules) }.onSuccess { result ->
+                if (result.added > 0) {
+                    sheet.value = SheetDraft()
+                    scrollToEndSignal.value += 1
+                    postQuantity(R.plurals.added_filters, result.added, result.added)
+                } else {
+                    postText(R.string.snackbar_duplicate_rule)
                 }
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
             }
         }
     }
@@ -318,9 +367,12 @@ class CallFilterViewModel(
         private const val OBJECT_PREFIX = "{"
         private const val ARRAY_PREFIX = "["
 
-        fun factory(repository: RuleRepository, documents: DocumentIO): ViewModelProvider.Factory =
-            viewModelFactory {
-                initializer { CallFilterViewModel(repository, documents) }
-            }
+        fun factory(
+            repository: RuleRepository,
+            documents: DocumentIO,
+            prefixDescription: String,
+        ): ViewModelProvider.Factory = viewModelFactory {
+            initializer { CallFilterViewModel(repository, documents, prefixDescription) }
+        }
     }
 }

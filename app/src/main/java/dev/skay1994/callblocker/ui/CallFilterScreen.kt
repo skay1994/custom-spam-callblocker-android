@@ -35,6 +35,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -237,6 +238,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                 onDescriptionChange = viewModel::onDraftDescriptionChange,
                 onActionChange = viewModel::onDraftActionChange,
                 onSubmit = viewModel::submitDraft,
+                telemarketingModelAvailable = uiState.telemarketingModelAvailable,
+                internationalModelAvailable = uiState.internationalModelAvailable,
+                onTelemarketingModel = viewModel::addTelemarketingModel,
+                onInternationalModel = viewModel::addInternationalModel,
             )
         }
     }
@@ -355,6 +360,10 @@ private fun RuleSheet(
     onDescriptionChange: (String) -> Unit,
     onActionChange: (FilterAction) -> Unit,
     onSubmit: () -> Unit,
+    telemarketingModelAvailable: Boolean,
+    internationalModelAvailable: Boolean,
+    onTelemarketingModel: () -> Unit,
+    onInternationalModel: () -> Unit,
 ) {
     val isValid = RuleDraftParser.isValid(kind, input)
     var expanded by remember { mutableStateOf(false) }
@@ -373,6 +382,28 @@ private fun RuleSheet(
             ),
             style = MaterialTheme.typography.titleLarge,
         )
+
+        if (!isEditing) {
+            Text(
+                text = stringResource(R.string.models_title),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            RuleModelItem(
+                title = stringResource(R.string.default_rule_description),
+                available = telemarketingModelAvailable,
+                onClick = onTelemarketingModel,
+            )
+            RuleModelItem(
+                title = stringResource(R.string.model_international_title),
+                available = internationalModelAvailable,
+                onClick = onInternationalModel,
+            )
+            HorizontalDivider()
+            Text(
+                text = stringResource(R.string.section_create_from_scratch),
+                style = MaterialTheme.typography.titleSmall,
+            )
+        }
 
         if (isEditing) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -494,6 +525,27 @@ private fun RuleSheet(
 
         Spacer(Modifier.height(8.dp))
     }
+}
+
+@Composable
+private fun RuleModelItem(
+    title: String,
+    available: Boolean,
+    onClick: () -> Unit,
+) {
+    ListItem(
+        modifier = Modifier.clickable(enabled = available, onClick = onClick),
+        headlineContent = { Text(title) },
+        supportingContent = { Text(stringResource(R.string.model_create_support)) },
+        trailingContent = {
+            Text(
+                text = stringResource(
+                    if (available) R.string.model_restore else R.string.model_exists,
+                ),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        },
+    )
 }
 
 @Composable

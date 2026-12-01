@@ -102,7 +102,23 @@ class CallFilterViewModelTest {
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
+        prefixDescription = "Telemarketing (prefixo 0303)",
         scope = CoroutineScope(Dispatchers.Unconfined),
+    )
+
+    private fun telemarketingRule() = FilterRule(
+        id = "prefix",
+        pattern = "550303*",
+        action = FilterAction.BLOCK,
+        kind = RuleKind.PREFIX,
+        description = "Telemarketing (prefixo 0303)",
+    )
+
+    private fun internationalRule() = FilterRule(
+        id = "international",
+        pattern = "",
+        action = FilterAction.BLOCK,
+        kind = RuleKind.INTERNATIONAL,
     )
 
     private fun defaults(repository: FakeRuleRepository): List<FilterRule> =
@@ -195,6 +211,76 @@ class CallFilterViewModelTest {
             R.string.snackbar_duplicate_rule,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
+    }
+
+    @Test
+    fun `models are unavailable while the default rules exist`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.openCreateSheet()
+
+        assertFalse(viewModel.uiState.value.telemarketingModelAvailable)
+        assertFalse(viewModel.uiState.value.internationalModelAvailable)
+
+        viewModel.addTelemarketingModel()
+        viewModel.addInternationalModel()
+        assertNull(repository.addedRules)
+        assertTrue(viewModel.uiState.value.sheetVisible)
+    }
+
+    @Test
+    fun `telemarketing model recreates the deleted filter`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(internationalRule()), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        assertTrue(viewModel.uiState.value.telemarketingModelAvailable)
+        viewModel.openCreateSheet()
+        viewModel.addTelemarketingModel()
+
+        val added = repository.addedRules.orEmpty().single()
+        assertEquals("550303*", added.pattern)
+        assertEquals(FilterAction.BLOCK, added.action)
+        assertEquals(RuleKind.PREFIX, added.kind)
+        assertEquals("Telemarketing (prefixo 0303)", added.description)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+        assertEquals(1L, viewModel.uiState.value.scrollToEndSignal)
+        assertEquals(1, (viewModel.uiState.value.message as UiMessage.Quantity).quantity)
+    }
+
+    @Test
+    fun `international model recreates the deleted filter`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(telemarketingRule()), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        assertTrue(viewModel.uiState.value.internationalModelAvailable)
+        viewModel.openCreateSheet()
+        viewModel.addInternationalModel()
+
+        val added = repository.addedRules.orEmpty().single()
+        assertEquals("", added.pattern)
+        assertEquals(FilterAction.BLOCK, added.action)
+        assertEquals(RuleKind.INTERNATIONAL, added.kind)
+        assertNull(added.description)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+    }
+
+    @Test
+    fun `model ignores the builder parser`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(internationalRule()), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.openCreateSheet()
+        viewModel.onDraftInputChange("abc")
+        viewModel.addTelemarketingModel()
+
+        assertEquals("550303*", repository.addedRules?.single()?.pattern)
     }
 
     @Test

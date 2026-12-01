@@ -15,5 +15,7 @@ data class CallFilterUiState(
     val draftDescription: String = "",
     val draftAction: FilterAction = FilterAction.BLOCK,
     val scrollToEndSignal: Long = 0L,
+    val telemarketingModelAvailable: Boolean = false,
+    val internationalModelAvailable: Boolean = false,
     val message: UiMessage? = null,
 )

@@ -55,11 +55,20 @@ class PhoneNumberNormalizerTest {
     }
 
     @Test
-    fun `dialed zero plus country code keeps the digits as national`() {
+    fun `trunk zero before the country code is removed`() {
         val number = normalize("055 31 98333-4444")
 
         assertTrue(number.isBrazilian)
-        assertEquals("5505531983334444", number.e164Digits)
+        assertEquals("5531983334444", number.e164Digits)
+    }
+
+    @Test
+    fun `dialing prefix zero zero five five is brazilian`() {
+        val number = normalize("0055 31 98333-4444")
+
+        assertTrue(number.isBrazilian)
+        assertEquals("5531983334444", number.e164Digits)
+        assertEquals("551122334455", normalize("00551122334455").e164Digits)
     }
 
     @Test
