@@ -45,8 +45,14 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [33], qualifiers = "pt-rBR-w411dp-h891dp-xxhdpi")
+@Config(sdk = [33])
 class ScreenshotTest {
+
+    private companion object {
+        const val LIGHT_QUALIFIERS = "pt-rBR-w411dp-h891dp-xxhdpi"
+        // Robolectric exige "night" antes da densidade.
+        const val DARK_QUALIFIERS = "pt-rBR-w411dp-h891dp-night-xxhdpi"
+    }
 
     @get:Rule
     val composeRule = createComposeRule()
@@ -64,26 +70,63 @@ class ScreenshotTest {
     }
 
     @Test
-    fun `captures the home screen`() {
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the home screen`() = captureHome(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the home screen in dark mode`() = captureHome(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the new rule sheet`() = captureNewRuleSheet(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the new rule sheet in dark mode`() = captureNewRuleSheet(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the edit rule sheet`() = captureEditRuleSheet(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the edit rule sheet in dark mode`() = captureEditRuleSheet(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the block log`() = captureBlockLog(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the block log in dark mode`() = captureBlockLog(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the settings screen`() = captureSettings(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the settings screen in dark mode`() = captureSettings(dark = true)
+
+    private fun captureHome(dark: Boolean) {
         val viewModel = viewModel(rules = demoRules())
         setContent(viewModel)
 
-        capture("01-inicio.png")
+        capture("01-inicio", dark)
     }
 
-    @Test
-    fun `captures the new rule sheet`() {
+    private fun captureNewRuleSheet(dark: Boolean) {
         // Com um filtro só, os três modelos ainda aparecem no modal de criação.
         val viewModel = viewModel(rules = listOf(allowRule()))
         setContent(viewModel)
         viewModel.openCreateSheet()
         composeRule.waitForIdle()
 
-        capture("02-novo-filtro.png")
+        capture("02-novo-filtro", dark)
     }
 
-    @Test
-    fun `captures the edit rule sheet`() {
+    private fun captureEditRuleSheet(dark: Boolean) {
         val rule = FilterRule(
             id = "edit-me",
             pattern = "553198333*",
@@ -96,21 +139,19 @@ class ScreenshotTest {
         viewModel.openEditSheet("edit-me")
         composeRule.waitForIdle()
 
-        capture("03-editar-filtro.png")
+        capture("03-editar-filtro", dark)
     }
 
-    @Test
-    fun `captures the block log`() {
+    private fun captureBlockLog(dark: Boolean) {
         val viewModel = viewModel(blocks = demoBlocks())
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
 
-        capture("04-bloqueios.png")
+        capture("04-bloqueios", dark)
     }
 
-    @Test
-    fun `captures the settings screen`() {
+    private fun captureSettings(dark: Boolean) {
         val settings = AppSettings(
             notifyBlockedCalls = true,
             useSystemColor = false,
@@ -121,7 +162,7 @@ class ScreenshotTest {
         viewModel.onSelectScreen(Screen.SETTINGS)
         composeRule.waitForIdle()
 
-        capture("05-configuracoes.png")
+        capture("05-configuracoes", dark)
     }
 
     private fun setContent(viewModel: CallFilterViewModel, accent: AccentColor = AccentColor.GRAY) {
@@ -134,8 +175,9 @@ class ScreenshotTest {
         composeRule.waitForIdle()
     }
 
-    private fun capture(name: String) {
-        composeRule.onRoot().captureRoboImage(File(screenshotsDir, name).absolutePath)
+    private fun capture(name: String, dark: Boolean) {
+        val file = File(screenshotsDir, name + if (dark) "-escuro.png" else ".png")
+        composeRule.onRoot().captureRoboImage(file.absolutePath)
     }
 
     private fun viewModel(
