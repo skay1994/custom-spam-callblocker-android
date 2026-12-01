@@ -54,8 +54,9 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
   padrão) e o horário; dá para limpar com confirmação.
 - **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações.
-- **Configurações**: ligar/desligar a notificação e escolher entre a **cor do sistema** (Material
-  You) e a paleta neutra do app; "Sobre" mostra a versão e "Nenhum dado sai do aparelho".
+- **Configurações**: ligar/desligar a notificação e escolher entre a **cor de destaque do
+  sistema** (Material You) e o **azul/teal do app** — o fundo neutro não muda ao alternar;
+  "Sobre" mostra a versão e "Nenhum dado sai do aparelho".
 
 ## O que **não** faz
 

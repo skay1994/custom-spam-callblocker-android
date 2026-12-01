@@ -11,19 +11,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val NeutralLightColors = lightColorScheme(
-    primary = Color(0xFF4F4F4F),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE2E2E2),
-    onPrimaryContainer = Color(0xFF1B1B1B),
-    secondary = Color(0xFF5E5E5E),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE8E8E8),
-    onSecondaryContainer = Color(0xFF1B1B1B),
-    tertiary = Color(0xFF6A6A6A),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFEDEDED),
-    onTertiaryContainer = Color(0xFF1B1B1B),
+/*
+ * Superfícies são fixas (não mudam com a chave "Usar a cor do sistema"); só o grupo de
+ * accent troca: teal do app quando desligada, cores do sistema quando ligada (API 31+).
+ * Literais de cor só existem neste arquivo de tema.
+ */
+
+private val NeutralLightScheme = lightColorScheme(
+    // base neutra fixa
     background = Color(0xFFF5F5F5),
     onBackground = Color(0xFF1B1B1B),
     surface = Color(0xFFFAFAFA),
@@ -41,22 +36,24 @@ private val NeutralLightColors = lightColorScheme(
     outlineVariant = Color(0xFFC6C6C6),
     inverseSurface = Color(0xFF303030),
     inverseOnSurface = Color(0xFFF2F2F2),
-    surfaceTint = Color(0xFF4F4F4F),
+    // accent fixo do app (teal)
+    primary = Color(0xFF006A60),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF74F8E5),
+    onPrimaryContainer = Color(0xFF00201C),
+    secondary = Color(0xFF4A635F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFCCE8E2),
+    onSecondaryContainer = Color(0xFF05201C),
+    tertiary = Color(0xFF456179),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCCE5FF),
+    onTertiaryContainer = Color(0xFF001E31),
+    surfaceTint = Color(0xFF006A60),
 )
 
-private val NeutralDarkColors = darkColorScheme(
-    primary = Color(0xFFD5D5D5),
-    onPrimary = Color(0xFF1B1B1B),
-    primaryContainer = Color(0xFF3C3C3C),
-    onPrimaryContainer = Color(0xFFF0F0F0),
-    secondary = Color(0xFFC3C3C3),
-    onSecondary = Color(0xFF1B1B1B),
-    secondaryContainer = Color(0xFF343434),
-    onSecondaryContainer = Color(0xFFEDEDED),
-    tertiary = Color(0xFFBDBDBD),
-    onTertiary = Color(0xFF1B1B1B),
-    tertiaryContainer = Color(0xFF3A3A3A),
-    onTertiaryContainer = Color(0xFFF0F0F0),
+private val NeutralDarkScheme = darkColorScheme(
+    // base neutra fixa
     background = Color(0xFF101010),
     onBackground = Color(0xFFECECEC),
     surface = Color(0xFF141414),
@@ -74,7 +71,20 @@ private val NeutralDarkColors = darkColorScheme(
     outlineVariant = Color(0xFF444444),
     inverseSurface = Color(0xFFECECEC),
     inverseOnSurface = Color(0xFF1B1B1B),
-    surfaceTint = Color(0xFFD5D5D5),
+    // accent fixo do app (teal)
+    primary = Color(0xFF53DBC9),
+    onPrimary = Color(0xFF003731),
+    primaryContainer = Color(0xFF005048),
+    onPrimaryContainer = Color(0xFF74F8E5),
+    secondary = Color(0xFFB1CCC6),
+    onSecondary = Color(0xFF1C3531),
+    secondaryContainer = Color(0xFF334B47),
+    onSecondaryContainer = Color(0xFFCCE8E2),
+    tertiary = Color(0xFFACCAE5),
+    onTertiary = Color(0xFF143349),
+    tertiaryContainer = Color(0xFF2C4960),
+    onTertiaryContainer = Color(0xFFCCE5FF),
+    surfaceTint = Color(0xFF53DBC9),
 )
 
 @Composable
@@ -83,13 +93,32 @@ fun BloqueioPessoalTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val base = if (darkTheme) NeutralDarkScheme else NeutralLightScheme
+
+    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        val dynamic = if (darkTheme) {
+            dynamicDarkColorScheme(context)
+        } else {
+            dynamicLightColorScheme(context)
         }
-        darkTheme -> NeutralDarkColors
-        else -> NeutralLightColors
+
+        base.copy(
+            primary = dynamic.primary,
+            onPrimary = dynamic.onPrimary,
+            primaryContainer = dynamic.primaryContainer,
+            onPrimaryContainer = dynamic.onPrimaryContainer,
+            secondary = dynamic.secondary,
+            onSecondary = dynamic.onSecondary,
+            secondaryContainer = dynamic.secondaryContainer,
+            onSecondaryContainer = dynamic.onSecondaryContainer,
+            tertiary = dynamic.tertiary,
+            onTertiary = dynamic.onTertiary,
+            tertiaryContainer = dynamic.tertiaryContainer,
+            onTertiaryContainer = dynamic.onTertiaryContainer,
+        )
+    } else {
+        base
     }
 
     MaterialTheme(colorScheme = colorScheme, content = content)

@@ -27,7 +27,7 @@
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
-    <string name="settings_system_color_off">Desligado: usa o esquema neutro do app.</string>
+    <string name="settings_system_color_support">Ligado: usa a cor de destaque do sistema. Desligado: usa o azul do app.</string>
     <string name="settings_section_data">Dados</string>
     <string name="settings_section_phone">Telefone</string>
     <string name="settings_section_about">Sobre</string>

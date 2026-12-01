@@ -603,14 +603,10 @@ private fun SettingsScreen(
             SettingsSectionTitle(R.string.settings_section_appearance)
         }
         item(key = "settings-appearance") {
-            val support: (@Composable () -> Unit)? = when {
-                !uiState.systemColorAvailable -> {
-                    { Text(stringResource(R.string.settings_system_color_unavailable)) }
-                }
-                !uiState.useSystemColor -> {
-                    { Text(stringResource(R.string.settings_system_color_off)) }
-                }
-                else -> null
+            val support: (@Composable () -> Unit)? = if (!uiState.systemColorAvailable) {
+                { Text(stringResource(R.string.settings_system_color_unavailable)) }
+            } else {
+                { Text(stringResource(R.string.settings_system_color_support)) }
             }
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_system_color_title)) },
