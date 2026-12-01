@@ -133,6 +133,7 @@ import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.ui.theme.roles
+import dev.skay1994.callblocker.ui.theme.successColors
 import kotlinx.coroutines.launch
 
 private const val CONTENT_BOTTOM_PADDING = 96
@@ -1152,10 +1153,15 @@ private fun RuleCard(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     }
+    val tint = filterRowTint(
+        action = rule.action,
+        errorContainer = MaterialTheme.colorScheme.errorContainer,
+        successContainer = MaterialTheme.successColors.container,
+    )
 
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
-        colors = flatListItemColors(),
+        colors = ListItemDefaults.colors(containerColor = tint.applied()),
         overlineContent = {
             Text(
                 text = stringResource(ruleTypeLabel(rule.kind)),

@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 266 testes JVM |
+| Testes | JUnit 4 — 269 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -47,6 +47,8 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - Cada filtro tem ação (Bloquear/Permitir), estado individual (liga/desliga) e uma descrição livre.
 - **Permitir vence Bloquear**: uma exceção (ex.: DDD 31) libera o número mesmo com outro filtro
   bloqueando.
+- Cada linha de filtro tem um **fundo leve** pela ação (vermelho do erro para Bloquear e verde do
+  app para Permitir, a 15%), igual no claro e no escuro e independente do accent.
 - Chave única de **pausa** da proteção, com efeito imediato e sem confirmação.
 - **Exporta e importa por partes**: tudo (configuração + registro), só a configuração de
   bloqueio ou só o registro de chamadas, em JSON; listas `.txt` também podem ser importadas.
@@ -176,7 +178,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 266 testes
+./gradlew testDebugUnitTest    # 269 testes
 ./gradlew lintDebug
 ```
 

@@ -77,7 +77,9 @@
    "Chamadas internacionais" e "Fora da agenda" — este último não vem instalado) para recriar
    filtros apagados por engano; o que já existe não aparece. Chips "Todos / Bloquear / Permitir"
    filtram a lista sem alterar os dados; em "Todos" as regras Permitir aparecem antes das
-   Bloquear, preservando a ordem de criação dentro de cada grupo (só apresentação).
+   Bloquear, preservando a ordem de criação dentro de cada grupo (só apresentação). Cada linha
+   recebe um fundo leve pela ação (errorContainer a 15% para Bloquear; par de sucesso verde do
+   tema, também a 15%, para Permitir), fixo no claro/escuro e fora do accent.
 10. Na tela **Bloqueios**, "Permitir este número" cria um filtro ALLOW com padrão exato
     (`5531983334444`, sem `*`), `kind = PATTERN` e descrição "Permitido pelo registro"; o
     snackbar "Número liberado" tem **Desfazer**, que remove exatamente essa regra. Se o número

@@ -8,6 +8,10 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import dev.skay1994.callblocker.domain.AccentColor
@@ -17,6 +21,29 @@ import dev.skay1994.callblocker.domain.AccentColor
  * accent troca: teal do app quando desligada, cores do sistema quando ligada (API 31+).
  * Literais de cor só existem neste arquivo de tema.
  */
+
+/** Verde de sucesso do app, independente do accent escolhido. */
+@Immutable
+data class SuccessColors(val container: Color, val onContainer: Color)
+
+val LocalSuccessColors = staticCompositionLocalOf {
+    SuccessColors(container = Color(0xFFB7F397), onContainer = Color(0xFF042100))
+}
+
+val MaterialTheme.successColors: SuccessColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalSuccessColors.current
+
+private val SuccessLight = SuccessColors(
+    container = Color(0xFFB7F397),
+    onContainer = Color(0xFF042100),
+)
+
+private val SuccessDark = SuccessColors(
+    container = Color(0xFF205107),
+    onContainer = Color(0xFFB7F397),
+)
 
 private val NeutralLightScheme = lightColorScheme(
     // base neutra fixa
@@ -116,5 +143,8 @@ fun BloqueioPessoalTheme(
         systemRoles = systemRoles,
     )
 
-    MaterialTheme(colorScheme = base.withAccentRoles(roles), content = content)
+    val success = if (darkTheme) SuccessDark else SuccessLight
+    CompositionLocalProvider(LocalSuccessColors provides success) {
+        MaterialTheme(colorScheme = base.withAccentRoles(roles), content = content)
+    }
 }
