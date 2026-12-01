@@ -9,36 +9,31 @@ import org.junit.Test
 
 class WildcardPatternTest {
 
-    private fun matches(pattern: String, rawNumber: String): Boolean =
-        WildcardPattern.of(pattern)?.matches(PhoneNumberNormalizer.normalize(rawNumber)) ?: false
+    private fun matches(pattern: String, value: String): Boolean =
+        WildcardPattern.of(pattern)?.matches(value) ?: false
 
     @Test
     fun `prefix wildcard covers the whole digit range`() {
-        assertTrue(matches("3198333*", "31983330000"))
-        assertTrue(matches("3198333*", "31983339999"))
-        assertFalse(matches("3198333*", "31983340000"))
+        assertTrue(matches("553198333*", "5531983330000"))
+        assertTrue(matches("553198333*", "5531983339999"))
+        assertFalse(matches("553198333*", "5531983340000"))
     }
 
     @Test
-    fun `single wildcard matches any number`() {
-        assertTrue(matches("*", "31983330000"))
-        assertTrue(matches("*", "+55 31 98333-4444"))
+    fun `single wildcard matches any value`() {
+        assertTrue(matches("*", "5531983334444"))
+        assertTrue(matches("*", "14155550100"))
     }
 
     @Test
-    fun `0303 prefix matches the service number`() {
-        assertTrue(matches("0303*", "0303 1234 5678"))
-    }
-
-    @Test
-    fun `pattern matches the national form of an international number`() {
-        assertTrue(matches("3198333*", "+5531983334444"))
+    fun `0303 canonical pattern matches the service number`() {
+        assertTrue(matches("550303*", "5503031234567"))
     }
 
     @Test
     fun `pattern is anchored to the whole number`() {
-        assertFalse(matches("3198333", "31983330000"))
-        assertTrue(matches("31983330000", "31983330000"))
+        assertFalse(matches("553198333", "5531983330000"))
+        assertTrue(matches("5531983330000", "5531983330000"))
     }
 
     @Test
@@ -54,21 +49,16 @@ class WildcardPatternTest {
     fun `valid patterns are accepted`() {
         assertTrue(WildcardPattern.isValid("30"))
         assertTrue(WildcardPattern.isValid("*"))
-        assertTrue(WildcardPattern.isValid("0303*"))
+        assertTrue(WildcardPattern.isValid("550303*"))
         assertTrue(WildcardPattern.isValid("**"))
-        assertNotNull(WildcardPattern.of("0303*"))
+        assertNotNull(WildcardPattern.of("550303*"))
         assertNotNull(WildcardPattern.of("*"))
     }
 
     @Test
-    fun `number without candidates never matches`() {
-        assertFalse(WildcardPattern.of("*")?.matches(NormalizedNumber(emptyList())) ?: true)
-    }
-
-    @Test
     fun `pattern cache reuses compiled regexes`() {
-        val first = PatternCache.of("3198333*")
-        val second = PatternCache.of("3198333*")
+        val first = PatternCache.of("553198333*")
+        val second = PatternCache.of("553198333*")
 
         assertNotNull(first)
         assertSame(first, second)

@@ -5,10 +5,15 @@ import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
 
 data class CallFilterUiState(
+    val isLoading: Boolean = true,
     val protectionEnabled: Boolean = true,
     val rules: List<FilterRule> = emptyList(),
+    val sheetVisible: Boolean = false,
+    val editingId: String? = null,
     val draftKind: RuleKind = RuleKind.DDD,
     val draftInput: String = "",
+    val draftDescription: String = "",
     val draftAction: FilterAction = FilterAction.BLOCK,
+    val scrollToEndSignal: Long = 0L,
     val message: UiMessage? = null,
 )

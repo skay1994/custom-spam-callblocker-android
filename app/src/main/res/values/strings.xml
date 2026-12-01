@@ -17,7 +17,7 @@
     </plurals>
 
     <string name="empty_rules_title">Nenhum filtro ainda</string>
-    <string name="empty_rules_body">Adicione um padrão abaixo. Sem correspondência, a chamada passa.</string>
+    <string name="empty_rules_body">Toque em + para criar um filtro.</string>
 
     <string name="action_block_chip">Bloqueia</string>
     <string name="action_allow_chip">Permite</string>
@@ -25,7 +25,9 @@
     <string name="action_allow">Permitir</string>
 
     <string name="new_rule_title">Novo filtro</string>
+    <string name="edit_rule_title">Editar filtro</string>
     <string name="add_rule">Adicionar</string>
+    <string name="action_save">Salvar</string>
     <string name="builder_kind_label">Tipo</string>
     <string name="builder_kind_ddd">DDD inteiro</string>
     <string name="builder_kind_prefix">Prefixo inicial</string>
@@ -34,7 +36,11 @@
     <string name="builder_ddd_placeholder">Ex.: 11, 21</string>
     <string name="builder_prefix_placeholder">Ex.: 0303</string>
     <string name="builder_pattern_placeholder">Ex.: 3198333*</string>
-    <string name="builder_international_hint">Bloqueia qualquer chamada de fora do Brasil</string>
+    <string name="builder_international_hint">Chamadas de fora do Brasil</string>
+
+    <string name="draft_description_label">Descrição</string>
+    <string name="draft_description_placeholder">Opcional</string>
+    <string name="draft_description_counter">%1$d/%2$d</string>
 
     <string name="import_rules">Importar</string>
     <string name="export_rules">Exportar</string>
@@ -43,18 +49,20 @@
     <string name="rule_kind_ddd">DDD %1$s</string>
     <string name="rule_kind_prefix">Prefixo %1$s</string>
     <string name="rule_kind_international">Internacional</string>
-    <string name="rule_source_label">Origem: %1$s</string>
+    <string name="default_rule_description">Telemarketing (prefixo 0303)</string>
 
-    <string name="help_wildcard">* vale por qualquer quantidade de dígitos. Ex.: 3198333* bloqueia 3198333-0000 a 3198333-9999.</string>
+    <string name="help_wildcard">Os filtros usam 55 (Brasil) + número. * vale por qualquer quantidade de dígitos. Ex.: 553198333* bloqueia 553198333-0000 a 553198333-9999.</string>
 
     <string name="snackbar_export_done">Filtros exportados</string>
     <string name="snackbar_export_failed">Não foi possível exportar</string>
     <string name="snackbar_import_unreadable">Não foi possível ler o arquivo</string>
     <string name="snackbar_invalid_file">Arquivo inválido</string>
     <string name="snackbar_unsupported_version">Versão de arquivo não suportada</string>
+    <string name="snackbar_too_many_rules">Filtros demais no arquivo (máximo 5.000)</string>
     <string name="snackbar_file_too_large">Arquivo muito grande (máximo 2 MB)</string>
     <string name="snackbar_save_failed">Não foi possível salvar a alteração</string>
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
+    <string name="snackbar_rule_updated">Filtro atualizado</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>
     <string name="snackbar_text_import">Filtros adicionados: %1$d. Linhas ignoradas: %2$d. Duplicados: %3$d.</string>
     <string name="snackbar_import_details">Filtros importados: %1$d. Inválidos: %2$d. Duplicados: %3$d.</string>

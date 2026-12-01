@@ -15,6 +15,12 @@ data class RuleAddResult(
     val duplicates: Int,
 )
 
+sealed interface RuleUpdateResult {
+    data object Updated : RuleUpdateResult
+    data object Duplicate : RuleUpdateResult
+    data object NotFound : RuleUpdateResult
+}
+
 sealed interface JsonImportResult {
     data class Imported(
         val ruleCount: Int,
@@ -25,6 +31,8 @@ sealed interface JsonImportResult {
     data object Invalid : JsonImportResult
 
     data object UnsupportedVersion : JsonImportResult
+
+    data object TooManyRules : JsonImportResult
 }
 
 interface RuleRepository {
@@ -35,6 +43,7 @@ interface RuleRepository {
 
     suspend fun add(rule: FilterRule): RuleAddResult
     suspend fun addAll(rules: List<FilterRule>): RuleAddResult
+    suspend fun update(rule: FilterRule): RuleUpdateResult
     suspend fun remove(ruleId: String)
     suspend fun setEnabled(ruleId: String, enabled: Boolean)
     suspend fun setProtectionEnabled(enabled: Boolean)

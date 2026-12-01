@@ -1,6 +1,7 @@
 package dev.skay1994.callblocker.data
 
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.stripBom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -16,7 +17,6 @@ data class ImportDocument(
 
 object RuleJsonCodec {
 
-    private const val BYTE_ORDER_MARK = "\uFEFF"
     private const val OBJECT_PREFIX = '{'
     private const val ARRAY_PREFIX = '['
 
@@ -38,7 +38,7 @@ object RuleJsonCodec {
         runCatching { storageJson.decodeFromString<FilterBackup>(json) }.getOrNull()
 
     fun decodeDocument(json: String): ImportDocument? {
-        val content = json.removePrefix(BYTE_ORDER_MARK).trim()
+        val content = json.stripBom()
         if (content.isEmpty()) return null
 
         return when (content.first()) {

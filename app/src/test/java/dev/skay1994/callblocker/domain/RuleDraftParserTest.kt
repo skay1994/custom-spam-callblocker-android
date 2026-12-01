@@ -9,14 +9,14 @@ import org.junit.Test
 class RuleDraftParserTest {
 
     @Test
-    fun `two ddds become two prefix patterns`() {
-        assertEquals(listOf("11*", "21*"), RuleDraftParser.parse(RuleKind.DDD, "11, 21"))
-        assertEquals(listOf("11*", "21*"), RuleDraftParser.parse(RuleKind.DDD, "11 21"))
+    fun `two ddds become two canonical patterns`() {
+        assertEquals(listOf("5511*", "5521*"), RuleDraftParser.parse(RuleKind.DDD, "11, 21"))
+        assertEquals(listOf("5511*", "5521*"), RuleDraftParser.parse(RuleKind.DDD, "11 21"))
     }
 
     @Test
     fun `repeated ddds are deduplicated`() {
-        assertEquals(listOf("11*"), RuleDraftParser.parse(RuleKind.DDD, "11, 11"))
+        assertEquals(listOf("5511*"), RuleDraftParser.parse(RuleKind.DDD, "11, 11"))
     }
 
     @Test
@@ -30,17 +30,17 @@ class RuleDraftParserTest {
     }
 
     @Test
-    fun `prefix needs at least two digits`() {
+    fun `prefix needs at least two digits and becomes canonical`() {
         assertNull(RuleDraftParser.parse(RuleKind.PREFIX, "0"))
         assertNull(RuleDraftParser.parse(RuleKind.PREFIX, "03a"))
-        assertEquals(listOf("0303*"), RuleDraftParser.parse(RuleKind.PREFIX, "0303"))
+        assertEquals(listOf("550303*"), RuleDraftParser.parse(RuleKind.PREFIX, "0303"))
     }
 
     @Test
-    fun `custom pattern without wildcard is valid`() {
-        assertEquals(listOf("319833"), RuleDraftParser.parse(RuleKind.PATTERN, "319833"))
-        assertEquals(listOf("3198333*"), RuleDraftParser.parse(RuleKind.PATTERN, "3198333*"))
-        assertEquals(listOf("*"), RuleDraftParser.parse(RuleKind.PATTERN, "*"))
+    fun `custom pattern is canonicalized and keeps wildcards`() {
+        assertEquals(listOf("55319833"), RuleDraftParser.parse(RuleKind.PATTERN, "319833"))
+        assertEquals(listOf("553198333*"), RuleDraftParser.parse(RuleKind.PATTERN, "3198333*"))
+        assertEquals(listOf("55*"), RuleDraftParser.parse(RuleKind.PATTERN, "*"))
         assertNull(RuleDraftParser.parse(RuleKind.PATTERN, "3"))
         assertNull(RuleDraftParser.parse(RuleKind.PATTERN, "31a"))
     }

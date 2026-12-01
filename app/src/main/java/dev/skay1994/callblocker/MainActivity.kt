@@ -17,7 +17,10 @@ import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
 class MainActivity : ComponentActivity() {
 
     private val repository: RuleRepository by lazy {
-        DefaultRuleRepository(DataStoreRuleStorage(applicationContext))
+        DefaultRuleRepository(
+            storage = DataStoreRuleStorage(applicationContext),
+            prefixDescription = getString(R.string.default_rule_description),
+        )
     }
     private val documents: DocumentIO by lazy {
         ContentResolverDocumentIO(applicationContext)

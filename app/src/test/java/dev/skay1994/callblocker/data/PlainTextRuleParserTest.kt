@@ -8,7 +8,7 @@ import org.junit.Test
 class PlainTextRuleParserTest {
 
     @Test
-    fun `valid lines become enabled block rules`() {
+    fun `valid lines become canonical enabled block rules`() {
         val content = """
             # Lista de telemarketing
             0303*
@@ -19,7 +19,7 @@ class PlainTextRuleParserTest {
 
         val parsed = PlainTextRuleParser.parse(content)
 
-        assertEquals(listOf("0303*", "3198333*", "0800*"), parsed.rules.map { it.pattern })
+        assertEquals(listOf("550303*", "553198333*", "550800*"), parsed.rules.map { it.pattern })
         assertTrue(parsed.rules.all { it.action == FilterAction.BLOCK })
         assertTrue(parsed.rules.all { it.enabled })
         assertEquals(0, parsed.ignoredLines)
@@ -36,7 +36,7 @@ class PlainTextRuleParserTest {
 
         val parsed = PlainTextRuleParser.parse(content)
 
-        assertEquals(listOf("0303*", "3199*"), parsed.rules.map { it.pattern })
+        assertEquals(listOf("550303*", "553199*"), parsed.rules.map { it.pattern })
         assertEquals(2, parsed.ignoredLines)
     }
 
@@ -52,7 +52,7 @@ class PlainTextRuleParserTest {
     fun `byte order mark is not treated as part of the first pattern`() {
         val parsed = PlainTextRuleParser.parse("\uFEFF0303*")
 
-        assertEquals(listOf("0303*"), parsed.rules.map { it.pattern })
+        assertEquals(listOf("550303*"), parsed.rules.map { it.pattern })
         assertEquals(0, parsed.ignoredLines)
     }
 }

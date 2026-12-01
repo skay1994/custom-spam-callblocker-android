@@ -14,16 +14,17 @@ class RuleJsonCodecTest {
     private val rules = listOf(
         FilterRule(
             id = "8f1c",
-            pattern = "3198333*",
+            pattern = "553198333*",
             action = FilterAction.BLOCK,
             kind = RuleKind.PATTERN,
+            description = "Celular",
             enabled = true,
             sourceId = "lista-anatel",
             label = "Celular",
         ),
         FilterRule(
             id = "2b7d",
-            pattern = "0303*",
+            pattern = "550303*",
             action = FilterAction.ALLOW,
             kind = RuleKind.PREFIX,
             enabled = false,
@@ -49,25 +50,28 @@ class RuleJsonCodecTest {
         assertEquals(rules, document?.filters)
         assertEquals(FilterAction.BLOCK, document?.filters?.first()?.action)
         assertEquals(RuleKind.PREFIX, document?.filters?.last()?.kind)
+        assertEquals("Celular", document?.filters?.first()?.description)
         assertEquals(true, document?.filters?.first()?.enabled)
         assertEquals("lista-anatel", document?.filters?.first()?.sourceId)
     }
 
     @Test
-    fun `legacy filter without kind decodes as pattern`() {
+    fun `legacy filter without kind or description decodes with defaults`() {
         val legacy = """{"version":1,"protectionEnabled":true,"filters":[{"id":"a","pattern":"0303*","action":"BLOCK","enabled":true}]}"""
 
         val document = RuleJsonCodec.decodeDocument(legacy)
+        val filter = document?.filters?.single()
 
-        assertEquals(RuleKind.PATTERN, document?.filters?.single()?.kind)
-        assertEquals("0303*", document?.filters?.single()?.pattern)
+        assertEquals(RuleKind.PATTERN, filter?.kind)
+        assertNull(filter?.description)
+        assertEquals("0303*", filter?.pattern)
     }
 
     @Test
     fun `international rule round trip keeps the kind`() {
         val rules = listOf(
             FilterRule(id = "i", pattern = "", action = FilterAction.BLOCK, kind = RuleKind.INTERNATIONAL),
-            FilterRule(id = "d", pattern = "11*", action = FilterAction.ALLOW, kind = RuleKind.DDD),
+            FilterRule(id = "d", pattern = "5511*", action = FilterAction.ALLOW, kind = RuleKind.DDD),
         )
 
         val exported = RuleJsonCodec.encodeExport(FilterBackup(protectionEnabled = true, filters = rules))
@@ -92,6 +96,7 @@ class RuleJsonCodecTest {
         assertTrue(exported.contains("\"protectionEnabled\""))
         assertTrue(exported.contains("\"filters\""))
         assertTrue(exported.contains("\"kind\""))
+        assertTrue(exported.contains("\"description\""))
     }
 
     @Test
@@ -130,5 +135,15 @@ class RuleJsonCodecTest {
         assertNull(RuleJsonCodec.decodeDocument("não é json"))
         assertNull(RuleJsonCodec.decodeDocument(""))
         assertNull(RuleJsonCodec.decodeDocument("[1,2]"))
+    }
+
+    @Test
+    fun `byte order mark before the document is ignored`() {
+        val document = RuleJsonCodec.decodeDocument(
+            "\uFEFF  [{\"id\":\"a\",\"pattern\":\"5511*\",\"action\":\"BLOCK\"}]",
+        )
+
+        assertNotNull(document)
+        assertEquals(listOf("5511*"), document?.filters?.map { it.pattern })
     }
 }

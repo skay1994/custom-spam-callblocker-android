@@ -27,7 +27,7 @@ class CallDecisionEngineTest {
         val decision = CallDecisionEngine.decide(
             number = number,
             protectionEnabled = false,
-            rules = listOf(blockRule("3198333*")),
+            rules = listOf(blockRule("553198333*")),
         )
 
         assertEquals(FilterAction.ALLOW, decision.action)
@@ -36,11 +36,11 @@ class CallDecisionEngineTest {
 
     @Test
     fun `allow rule wins over block rule regardless of order`() {
-        val allow = allowRule("3198333*")
+        val allow = allowRule("553198333*")
         val decision = CallDecisionEngine.decide(
             number = number,
             protectionEnabled = true,
-            rules = listOf(blockRule("3198333*"), allow),
+            rules = listOf(blockRule("553198333*"), allow),
         )
 
         assertEquals(FilterAction.ALLOW, decision.action)
@@ -52,7 +52,7 @@ class CallDecisionEngineTest {
         val decision = CallDecisionEngine.decide(
             number = number,
             protectionEnabled = true,
-            rules = listOf(blockRule("3198333*", enabled = false)),
+            rules = listOf(blockRule("553198333*", enabled = false)),
         )
 
         assertEquals(FilterAction.ALLOW, decision.action)
@@ -64,7 +64,7 @@ class CallDecisionEngineTest {
         val decision = CallDecisionEngine.decide(
             number = number,
             protectionEnabled = true,
-            rules = listOf(blockRule("1199*")),
+            rules = listOf(blockRule("5511999*")),
         )
 
         assertEquals(FilterAction.ALLOW, decision.action)
@@ -73,9 +73,9 @@ class CallDecisionEngineTest {
 
     @Test
     fun `block rule that decided is reported`() {
-        val block = blockRule("0303*", id = "telemarketing", kind = RuleKind.PREFIX)
+        val block = blockRule("550303*", id = "telemarketing", kind = RuleKind.PREFIX)
         val decision = CallDecisionEngine.decide(
-            number = PhoneNumberNormalizer.normalize("0303 1234 5678"),
+            number = PhoneNumberNormalizer.normalize("0303 1234 567"),
             protectionEnabled = true,
             rules = listOf(block),
         )
@@ -89,7 +89,7 @@ class CallDecisionEngineTest {
         val decision = CallDecisionEngine.decide(
             number = number,
             protectionEnabled = true,
-            rules = listOf(blockRule("31a"), blockRule("3198333*", id = "valid")),
+            rules = listOf(blockRule("31a"), blockRule("553198333*", id = "valid")),
         )
 
         assertEquals(FilterAction.BLOCK, decision.action)
@@ -99,6 +99,18 @@ class CallDecisionEngineTest {
     @Test
     fun `empty rule list allows`() {
         val decision = CallDecisionEngine.decide(number, protectionEnabled = true, rules = emptyList())
+
+        assertEquals(FilterAction.ALLOW, decision.action)
+        assertNull(decision.matchedRule)
+    }
+
+    @Test
+    fun `non numeric identifier is always allowed`() {
+        val decision = CallDecisionEngine.decide(
+            number = PhoneNumberNormalizer.normalize("sem número"),
+            protectionEnabled = true,
+            rules = listOf(blockRule("*")),
+        )
 
         assertEquals(FilterAction.ALLOW, decision.action)
         assertNull(decision.matchedRule)
@@ -132,7 +144,7 @@ class CallDecisionEngineTest {
             kind = RuleKind.INTERNATIONAL,
         )
 
-        listOf("31983334444", "+55 31 98333-4444", "0303 1234 5678").forEach { rawNumber ->
+        listOf("31983334444", "+55 31 98333-4444", "0303 1234 567", "40031234").forEach { rawNumber ->
             val decision = CallDecisionEngine.decide(
                 number = PhoneNumberNormalizer.normalize(rawNumber),
                 protectionEnabled = true,
@@ -146,8 +158,8 @@ class CallDecisionEngineTest {
 
     @Test
     fun `ddd allow wins over ddd block when only one matches`() {
-        val blockEleven = blockRule("11*", id = "ddd-11", kind = RuleKind.DDD)
-        val allowThirtyOne = allowRule("31*", id = "ddd-31", kind = RuleKind.DDD)
+        val blockEleven = blockRule("5511*", id = "ddd-11", kind = RuleKind.DDD)
+        val allowThirtyOne = allowRule("5531*", id = "ddd-31", kind = RuleKind.DDD)
 
         val decision = CallDecisionEngine.decide(
             number = PhoneNumberNormalizer.normalize("31983334444"),
@@ -161,7 +173,7 @@ class CallDecisionEngineTest {
 
     @Test
     fun `ddd rule matches brazilian numbers only`() {
-        val dddEleven = blockRule("11*", id = "ddd-11", kind = RuleKind.DDD)
+        val dddEleven = blockRule("5511*", id = "ddd-11", kind = RuleKind.DDD)
 
         assertEquals(
             FilterAction.BLOCK,
@@ -187,5 +199,42 @@ class CallDecisionEngineTest {
                 rules = listOf(dddEleven),
             ).action,
         )
+    }
+
+    @Test
+    fun `ddd fifty five only matches its own area code`() {
+        val dddFiftyFive = blockRule("5555*", id = "ddd-55", kind = RuleKind.DDD)
+
+        assertEquals(
+            FilterAction.BLOCK,
+            CallDecisionEngine.decide(
+                PhoneNumberNormalizer.normalize("+55 55 99999-8888"),
+                protectionEnabled = true,
+                rules = listOf(dddFiftyFive),
+            ).action,
+        )
+        assertEquals(
+            FilterAction.ALLOW,
+            CallDecisionEngine.decide(
+                PhoneNumberNormalizer.normalize("+55 11 98333-4444"),
+                protectionEnabled = true,
+                rules = listOf(dddFiftyFive),
+            ).action,
+        )
+    }
+
+    @Test
+    fun `allow of ddd fifty five does not allow another area code`() {
+        val allowFiftyFive = allowRule("5555*", id = "ddd-55", kind = RuleKind.DDD)
+        val blockThirtyOne = blockRule("5531*", id = "ddd-31", kind = RuleKind.DDD)
+
+        val decision = CallDecisionEngine.decide(
+            number = PhoneNumberNormalizer.normalize("+55 31 98333-4444"),
+            protectionEnabled = true,
+            rules = listOf(allowFiftyFive, blockThirtyOne),
+        )
+
+        assertEquals(FilterAction.BLOCK, decision.action)
+        assertEquals(blockThirtyOne, decision.matchedRule)
     }
 }

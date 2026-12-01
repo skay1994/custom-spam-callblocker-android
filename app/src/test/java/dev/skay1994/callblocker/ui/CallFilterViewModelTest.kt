@@ -9,6 +9,7 @@ import dev.skay1994.callblocker.data.JsonImportResult
 import dev.skay1994.callblocker.data.RuleAddResult
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
+import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,7 +29,7 @@ class CallFilterViewModelTest {
 
     private class FakeRuleRepository(
         initialState: RuleStoreState = RuleStoreState(
-            rules = DefaultFilters.create(),
+            rules = DefaultFilters.create("Telemarketing (prefixo 0303)"),
             protectionEnabled = true,
         ),
     ) : RuleRepository {
@@ -38,8 +40,10 @@ class CallFilterViewModelTest {
 
         var importedJson: String? = null
         var addedRules: List<FilterRule>? = null
+        var updatedRule: FilterRule? = null
         var importResult: JsonImportResult = JsonImportResult.Imported(1, 0, 0)
         var addResult: RuleAddResult = RuleAddResult(added = 1, duplicates = 0)
+        var updateResult: RuleUpdateResult = RuleUpdateResult.Updated
         var failure: Throwable? = null
 
         override suspend fun add(rule: FilterRule): RuleAddResult {
@@ -52,6 +56,12 @@ class CallFilterViewModelTest {
             failure?.let { throw it }
             addedRules = rules
             return addResult
+        }
+
+        override suspend fun update(rule: FilterRule): RuleUpdateResult {
+            failure?.let { throw it }
+            updatedRule = rule
+            return updateResult
         }
 
         override suspend fun remove(ruleId: String) {
@@ -95,20 +105,32 @@ class CallFilterViewModelTest {
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
+    private fun defaults(repository: FakeRuleRepository): List<FilterRule> =
+        (repository.state as MutableStateFlow).value.rules
+
     @Test
-    fun `ddds from the builder become one rule each`() {
+    fun `state stops loading after the first emission`() {
+        val viewModel = viewModel()
+
+        assertFalse(viewModel.uiState.value.isLoading)
+    }
+
+    @Test
+    fun `ddds from the create sheet become one canonical rule each`() {
         val repository = FakeRuleRepository()
         repository.addResult = RuleAddResult(added = 2, duplicates = 0)
         val viewModel = viewModel(repository)
 
+        viewModel.openCreateSheet()
         viewModel.onDraftKindChange(RuleKind.DDD)
         viewModel.onDraftInputChange("11, 21")
-        viewModel.addDraftRules()
+        viewModel.submitDraft()
 
         val added = repository.addedRules.orEmpty()
-        assertEquals(listOf("11*", "21*"), added.map { it.pattern })
+        assertEquals(listOf("5511*", "5521*"), added.map { it.pattern })
         assertTrue(added.all { rule -> rule.kind == RuleKind.DDD && rule.action == FilterAction.BLOCK })
-        assertEquals("", viewModel.uiState.value.draftInput)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+        assertEquals(1L, viewModel.uiState.value.scrollToEndSignal)
 
         val message = viewModel.uiState.value.message as UiMessage.Quantity
         assertEquals(R.plurals.added_filters, message.textResId)
@@ -116,55 +138,59 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `international builder adds a rule without pattern`() {
+    fun `create sheet normalizes the description`() {
         val repository = FakeRuleRepository()
         val viewModel = viewModel(repository)
 
+        viewModel.openCreateSheet()
+        viewModel.onDraftInputChange("11")
+        viewModel.onDraftDescriptionChange("  Trabalho  ")
+        viewModel.submitDraft()
+
+        assertEquals("Trabalho", repository.addedRules?.single()?.description)
+    }
+
+    @Test
+    fun `blank description becomes null`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.openCreateSheet()
+        viewModel.onDraftInputChange("11")
+        viewModel.onDraftDescriptionChange("   ")
+        viewModel.submitDraft()
+
+        assertNull(repository.addedRules?.single()?.description)
+    }
+
+    @Test
+    fun `international rule is created without a pattern`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.openCreateSheet()
         viewModel.onDraftKindChange(RuleKind.INTERNATIONAL)
-        viewModel.addDraftRules()
+        viewModel.onDraftActionChange(FilterAction.ALLOW)
+        viewModel.submitDraft()
 
         val added = repository.addedRules.orEmpty()
         assertEquals(1, added.size)
         assertEquals("", added.single().pattern)
         assertEquals(RuleKind.INTERNATIONAL, added.single().kind)
+        assertEquals(FilterAction.ALLOW, added.single().action)
     }
 
     @Test
-    fun `builder uses the selected action`() {
-        val repository = FakeRuleRepository()
-        val viewModel = viewModel(repository)
-
-        viewModel.onDraftInputChange("0303")
-        viewModel.onDraftKindChange(RuleKind.PREFIX)
-        viewModel.onDraftActionChange(FilterAction.ALLOW)
-        viewModel.addDraftRules()
-
-        assertEquals(FilterAction.ALLOW, repository.addedRules?.single()?.action)
-        assertEquals(RuleKind.PREFIX, repository.addedRules?.single()?.kind)
-    }
-
-    @Test
-    fun `invalid builder input adds nothing`() {
-        val repository = FakeRuleRepository()
-        val viewModel = viewModel(repository)
-
-        viewModel.onDraftInputChange("1")
-        viewModel.addDraftRules()
-
-        assertNull(repository.addedRules)
-        assertNull(viewModel.uiState.value.message)
-    }
-
-    @Test
-    fun `duplicate builder input keeps the draft and reports it`() {
+    fun `duplicate creation keeps the sheet open`() {
         val repository = FakeRuleRepository()
         repository.addResult = RuleAddResult(added = 0, duplicates = 1)
         val viewModel = viewModel(repository)
 
+        viewModel.openCreateSheet()
         viewModel.onDraftInputChange("11")
-        viewModel.addDraftRules()
+        viewModel.submitDraft()
 
-        assertEquals("11", viewModel.uiState.value.draftInput)
+        assertTrue(viewModel.uiState.value.sheetVisible)
         assertEquals(
             R.string.snackbar_duplicate_rule,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
@@ -172,16 +198,147 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `accepted builder input is cleared after success`() {
+    fun `invalid draft does nothing`() {
         val repository = FakeRuleRepository()
         val viewModel = viewModel(repository)
 
-        viewModel.onDraftInputChange("11")
-        viewModel.addDraftRules()
+        viewModel.openCreateSheet()
+        viewModel.onDraftInputChange("1")
+        viewModel.submitDraft()
 
+        assertNull(repository.addedRules)
+        assertTrue(viewModel.uiState.value.sheetVisible)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `edit sheet fills the friendly input for a prefix rule`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+
+        assertEquals(true, viewModel.uiState.value.sheetVisible)
+        assertEquals(prefix.id, viewModel.uiState.value.editingId)
+        assertEquals(RuleKind.PREFIX, viewModel.uiState.value.draftKind)
+        assertEquals("0303", viewModel.uiState.value.draftInput)
+        assertEquals("Telemarketing (prefixo 0303)", viewModel.uiState.value.draftDescription)
+        assertEquals(FilterAction.BLOCK, viewModel.uiState.value.draftAction)
+    }
+
+    @Test
+    fun `editing keeps the rule id and kind`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+        viewModel.onDraftInputChange("0400")
+        viewModel.onDraftActionChange(FilterAction.ALLOW)
+        viewModel.submitDraft()
+
+        val updated = repository.updatedRule
+        assertNotNull(updated)
+        assertEquals(prefix.id, updated?.id)
+        assertEquals(RuleKind.PREFIX, updated?.kind)
+        assertEquals("550400*", updated?.pattern)
+        assertEquals(FilterAction.ALLOW, updated?.action)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+        assertEquals(
+            R.string.snackbar_rule_updated,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `kind cannot be changed while editing`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+        viewModel.onDraftKindChange(RuleKind.PATTERN)
+
+        assertEquals(RuleKind.PREFIX, viewModel.uiState.value.draftKind)
+    }
+
+    @Test
+    fun `editing the international rule changes its action`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val international = defaults(repository).single { rule -> rule.kind == RuleKind.INTERNATIONAL }
+
+        viewModel.openEditSheet(international.id)
+        viewModel.onDraftActionChange(FilterAction.ALLOW)
+        viewModel.submitDraft()
+
+        assertEquals(international.id, repository.updatedRule?.id)
+        assertEquals(RuleKind.INTERNATIONAL, repository.updatedRule?.kind)
+        assertEquals("", repository.updatedRule?.pattern)
+        assertEquals(FilterAction.ALLOW, repository.updatedRule?.action)
+    }
+
+    @Test
+    fun `editing into an existing pattern reports a duplicate`() {
+        val repository = FakeRuleRepository()
+        repository.updateResult = RuleUpdateResult.Duplicate
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+        viewModel.submitDraft()
+
+        assertTrue(viewModel.uiState.value.sheetVisible)
+        assertEquals(
+            R.string.snackbar_duplicate_rule,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `unknown rule on edit reports a save failure`() {
+        val repository = FakeRuleRepository()
+        repository.updateResult = RuleUpdateResult.NotFound
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+        viewModel.submitDraft()
+
+        assertEquals(
+            R.string.snackbar_save_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `switching the edited rule does not leak the previous input`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val rules = defaults(repository)
+        val prefix = rules.single { rule -> rule.kind == RuleKind.PREFIX }
+        val international = rules.single { rule -> rule.kind == RuleKind.INTERNATIONAL }
+
+        viewModel.openEditSheet(prefix.id)
+        assertEquals("0303", viewModel.uiState.value.draftInput)
+
+        viewModel.openEditSheet(international.id)
+
+        assertEquals(international.id, viewModel.uiState.value.editingId)
         assertEquals("", viewModel.uiState.value.draftInput)
-        val message = viewModel.uiState.value.message as UiMessage.Quantity
-        assertEquals(1, message.quantity)
+        assertEquals(RuleKind.INTERNATIONAL, viewModel.uiState.value.draftKind)
+    }
+
+    @Test
+    fun `dismissing the sheet discards the draft`() {
+        val viewModel = viewModel()
+
+        viewModel.openCreateSheet()
+        viewModel.onDraftInputChange("11")
+        viewModel.dismissSheet()
+
+        assertFalse(viewModel.uiState.value.sheetVisible)
     }
 
     @Test
@@ -204,7 +361,7 @@ class CallFilterViewModelTest {
         val repository = FakeRuleRepository()
         val viewModel = viewModel(repository)
 
-        viewModel.importContent("""[{"id":"a","pattern":"11*","action":"BLOCK"}]""")
+        viewModel.importContent("""[{"id":"a","pattern":"5511*","action":"BLOCK"}]""")
 
         assertNotNull(repository.importedJson)
         assertNull(repository.addedRules)
@@ -218,7 +375,7 @@ class CallFilterViewModelTest {
 
         viewModel.importContent("# lista\n0303*\n3199*\n31a\n")
 
-        assertEquals(listOf("0303*", "3199*"), repository.addedRules?.map { it.pattern })
+        assertEquals(listOf("550303*", "553199*"), repository.addedRules?.map { it.pattern })
         assertNull(repository.importedJson)
         val message = viewModel.uiState.value.message as UiMessage.Text
         assertEquals(R.string.snackbar_text_import, message.textResId)
@@ -262,6 +419,20 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `too many imported rules report their own message`() {
+        val repository = FakeRuleRepository()
+        repository.importResult = JsonImportResult.TooManyRules
+        val viewModel = viewModel(repository)
+
+        viewModel.importContent("""{"version":1,"filters":[]}""")
+
+        assertEquals(
+            R.string.snackbar_too_many_rules,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
     fun `failed write publishes a save error`() {
         val repository = FakeRuleRepository()
         repository.failure = IOException("disco cheio")
@@ -275,7 +446,7 @@ class CallFilterViewModelTest {
     @Test
     fun `corrupted storage raises a warning message`() {
         val repository = FakeRuleRepository(
-            RuleStoreState(rules = DefaultFilters.create(), protectionEnabled = true, storageCorrupted = true),
+            RuleStoreState(rules = DefaultFilters.create(null), protectionEnabled = true, storageCorrupted = true),
         )
 
         val viewModel = viewModel(repository)

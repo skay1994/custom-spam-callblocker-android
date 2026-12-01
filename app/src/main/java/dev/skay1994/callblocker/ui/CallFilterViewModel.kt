@@ -13,12 +13,16 @@ import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.JsonImportResult
 import dev.skay1994.callblocker.data.PlainTextRuleParser
+import dev.skay1994.callblocker.data.RuleImportLimits
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
+import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.domain.RulePatternCodec
+import dev.skay1994.callblocker.domain.stripBom
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -36,33 +41,49 @@ class CallFilterViewModel(
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
+    private data class SheetDraft(
+        val visible: Boolean = false,
+        val editingId: String? = null,
+        val kind: RuleKind = RuleKind.DDD,
+        val input: String = "",
+        val description: String = "",
+        val action: FilterAction = FilterAction.BLOCK,
+    )
+
     private val coroutineScope: CoroutineScope = scope ?: viewModelScope
 
-    private val draftKind = MutableStateFlow(RuleKind.DDD)
-    private val draftInput = MutableStateFlow("")
-    private val draftAction = MutableStateFlow(FilterAction.BLOCK)
+    private val loaded = MutableStateFlow(false)
+    private val sheet = MutableStateFlow(SheetDraft())
+    private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
     private var lastMessageId = 0L
 
-    private val ruleState: StateFlow<RuleStoreState> = repository.state.stateIn(
-        scope = coroutineScope,
-        started = SharingStarted.Eagerly,
-        initialValue = RuleStoreState(),
-    )
+    private val ruleState: StateFlow<RuleStoreState> = repository.state
+        .onEach { loaded.value = true }
+        .stateIn(
+            scope = coroutineScope,
+            started = SharingStarted.Eagerly,
+            initialValue = RuleStoreState(),
+        )
 
     val uiState: StateFlow<CallFilterUiState> = combine(
         ruleState,
-        draftKind,
-        draftInput,
-        draftAction,
+        loaded,
+        sheet,
+        scrollToEndSignal,
         message,
-    ) { state, kind, input, action, currentMessage ->
+    ) { state, isLoaded, draft, scrollSignal, currentMessage ->
         CallFilterUiState(
+            isLoading = !isLoaded,
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
-            draftKind = kind,
-            draftInput = input,
-            draftAction = action,
+            sheetVisible = draft.visible,
+            editingId = draft.editingId,
+            draftKind = draft.kind,
+            draftInput = draft.input,
+            draftDescription = draft.description,
+            draftAction = draft.action,
+            scrollToEndSignal = scrollSignal,
             message = currentMessage,
         )
     }.stateIn(
@@ -81,44 +102,85 @@ class CallFilterViewModel(
         }
     }
 
+    fun openCreateSheet() {
+        sheet.value = SheetDraft(visible = true)
+    }
+
+    fun openEditSheet(ruleId: String) {
+        val rule = ruleState.value.rules.firstOrNull { it.id == ruleId } ?: return
+        sheet.value = SheetDraft(
+            visible = true,
+            editingId = rule.id,
+            kind = rule.kind,
+            input = RulePatternCodec.toInput(rule.pattern, rule.kind),
+            description = rule.description.orEmpty(),
+            action = rule.action,
+        )
+    }
+
+    fun dismissSheet() {
+        sheet.value = SheetDraft()
+    }
+
     fun onDraftKindChange(kind: RuleKind) {
-        draftKind.value = kind
+        if (sheet.value.editingId != null) return
+        sheet.value = sheet.value.copy(kind = kind)
     }
 
     fun onDraftInputChange(input: String) {
-        draftInput.value = input
+        sheet.value = sheet.value.copy(input = input)
+    }
+
+    fun onDraftDescriptionChange(description: String) {
+        sheet.value = sheet.value.copy(description = description)
     }
 
     fun onDraftActionChange(action: FilterAction) {
-        draftAction.value = action
+        sheet.value = sheet.value.copy(action = action)
     }
 
-    fun addDraftRules() {
-        val kind = draftKind.value
-        val patterns = RuleDraftParser.parse(kind, draftInput.value) ?: return
-        val action = draftAction.value
+    fun submitDraft() {
+        val draft = sheet.value
+        val patterns = RuleDraftParser.parse(draft.kind, draft.input) ?: return
+        val description = FilterRule.normalizeDescription(draft.description)
+        val editingId = draft.editingId
 
-        coroutineScope.launch {
-            runCatching {
-                repository.addAll(
-                    patterns.map { pattern ->
-                        FilterRule(
-                            id = UUID.randomUUID().toString(),
-                            pattern = pattern,
-                            action = action,
-                            kind = kind,
-                        )
-                    },
-                )
-            }.onSuccess { result ->
-                if (result.added > 0) {
-                    draftInput.value = ""
-                    postQuantity(R.plurals.added_filters, result.added, result.added)
-                } else {
-                    postText(R.string.snackbar_duplicate_rule)
+        if (editingId != null) {
+            val original = ruleState.value.rules.firstOrNull { it.id == editingId } ?: return
+            val updated = original.copy(
+                pattern = patterns.first(),
+                action = draft.action,
+                description = description,
+            )
+            coroutineScope.launch {
+                runCatching { repository.update(updated) }.onSuccess { result ->
+                    when (result) {
+                        RuleUpdateResult.Updated -> {
+                            sheet.value = SheetDraft()
+                            postText(R.string.snackbar_rule_updated)
+                        }
+                        RuleUpdateResult.Duplicate -> postText(R.string.snackbar_duplicate_rule)
+                        RuleUpdateResult.NotFound -> postText(R.string.snackbar_save_failed)
+                    }
+                }.onFailure {
+                    postText(R.string.snackbar_save_failed)
                 }
-            }.onFailure {
-                postText(R.string.snackbar_save_failed)
+            }
+        } else {
+            coroutineScope.launch {
+                runCatching {
+                    repository.addAll(draftModels(patterns, draft, description))
+                }.onSuccess { result ->
+                    if (result.added > 0) {
+                        sheet.value = SheetDraft()
+                        scrollToEndSignal.value += 1
+                        postQuantity(R.plurals.added_filters, result.added, result.added)
+                    } else {
+                        postText(R.string.snackbar_duplicate_rule)
+                    }
+                }.onFailure {
+                    postText(R.string.snackbar_save_failed)
+                }
             }
         }
     }
@@ -161,6 +223,20 @@ class CallFilterViewModel(
         message.value = null
     }
 
+    private fun draftModels(
+        patterns: List<String>,
+        draft: SheetDraft,
+        description: String?,
+    ): List<FilterRule> = patterns.map { pattern ->
+        FilterRule(
+            id = UUID.randomUUID().toString(),
+            pattern = pattern,
+            action = draft.action,
+            kind = draft.kind,
+            description = description,
+        )
+    }
+
     private suspend fun handleImport(content: String) {
         if (looksLikeJson(content)) {
             importJsonDocument(content)
@@ -170,7 +246,7 @@ class CallFilterViewModel(
     }
 
     private fun looksLikeJson(content: String): Boolean {
-        val trimmed = content.removePrefix(BYTE_ORDER_MARK).trimStart()
+        val trimmed = content.stripBom()
         return trimmed.startsWith(OBJECT_PREFIX) || trimmed.startsWith(ARRAY_PREFIX)
     }
 
@@ -192,6 +268,7 @@ class CallFilterViewModel(
             }
             JsonImportResult.Invalid -> postText(R.string.snackbar_invalid_file)
             JsonImportResult.UnsupportedVersion -> postText(R.string.snackbar_unsupported_version)
+            JsonImportResult.TooManyRules -> postText(R.string.snackbar_too_many_rules)
         }
     }
 
@@ -199,6 +276,10 @@ class CallFilterViewModel(
         val parsed = PlainTextRuleParser.parse(content)
         if (parsed.rules.isEmpty()) {
             postText(R.string.snackbar_invalid_file)
+            return
+        }
+        if (parsed.rules.size > RuleImportLimits.MAX_RULES) {
+            postText(R.string.snackbar_too_many_rules)
             return
         }
 
@@ -236,7 +317,6 @@ class CallFilterViewModel(
 
         private const val OBJECT_PREFIX = "{"
         private const val ARRAY_PREFIX = "["
-        private const val BYTE_ORDER_MARK = "\uFEFF"
 
         fun factory(repository: RuleRepository, documents: DocumentIO): ViewModelProvider.Factory =
             viewModelFactory {

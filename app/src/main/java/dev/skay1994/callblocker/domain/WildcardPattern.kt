@@ -2,7 +2,7 @@ package dev.skay1994.callblocker.domain
 
 class WildcardPattern private constructor(private val regex: Regex) {
 
-    fun matches(number: NormalizedNumber): Boolean = number.candidates.any(regex::matches)
+    fun matches(value: String): Boolean = regex.matches(value)
 
     companion object {
 
@@ -18,7 +18,7 @@ class WildcardPattern private constructor(private val regex: Regex) {
             if (isWellFormed(pattern)) WildcardPattern(compile(pattern)) else null
 
         private fun isWellFormed(pattern: String): Boolean =
-            pattern.isNotEmpty() && pattern.all { it in '0'..'9' || it == '*' }
+            pattern.isNotEmpty() && pattern.all { it in '0'..'9' || it == WILDCARD }
 
         private fun compile(pattern: String): Regex {
             val expression = buildString(pattern.length + 2) {

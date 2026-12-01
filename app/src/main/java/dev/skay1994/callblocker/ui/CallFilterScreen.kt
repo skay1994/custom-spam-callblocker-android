@@ -2,7 +2,9 @@ package dev.skay1994.callblocker.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,31 +17,40 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,16 +60,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
@@ -66,10 +72,12 @@ import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
-import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
+import dev.skay1994.callblocker.domain.RulePatternCodec
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
+private const val CONTENT_BOTTOM_PADDING = 96
+private const val ITEMS_BEFORE_RULES = 2
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -78,10 +86,12 @@ private val RULE_KIND_OPTIONS = listOf(
     RuleKind.PATTERN,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CallFilterRoute(viewModel: CallFilterViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
 
@@ -104,122 +114,130 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
         snackbarScope.launch { snackbarHostState.showSnackbar(current.resolve(context)) }
     }
 
-    CallFilterContent(
-        uiState = uiState,
-        snackbarHostState = snackbarHostState,
-        onProtectionChange = viewModel::onProtectionChange,
-        onDraftKindChange = viewModel::onDraftKindChange,
-        onDraftInputChange = viewModel::onDraftInputChange,
-        onDraftActionChange = viewModel::onDraftActionChange,
-        onAddRules = viewModel::addDraftRules,
-        onRuleEnabledChange = viewModel::onRuleEnabledChange,
-        onRuleRemove = viewModel::onRuleRemove,
-        onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
-        onExport = { exportLauncher.launch(EXPORT_FILE_NAME) },
-    )
-}
+    LaunchedEffect(uiState.scrollToEndSignal) {
+        if (uiState.scrollToEndSignal > 0 && uiState.rules.isNotEmpty()) {
+            listState.animateScrollToItem(ITEMS_BEFORE_RULES + uiState.rules.size - 1)
+        }
+    }
 
-@Composable
-fun CallFilterContent(
-    uiState: CallFilterUiState,
-    snackbarHostState: SnackbarHostState,
-    onProtectionChange: (Boolean) -> Unit,
-    onDraftKindChange: (RuleKind) -> Unit,
-    onDraftInputChange: (String) -> Unit,
-    onDraftActionChange: (FilterAction) -> Unit,
-    onAddRules: () -> Unit,
-    onRuleEnabledChange: (String, Boolean) -> Unit,
-    onRuleRemove: (String) -> Unit,
-    onImport: () -> Unit,
-    onExport: () -> Unit,
-) {
     Scaffold(
+        topBar = {
+            CenterAlignedTopAppBar(title = { Text(stringResource(R.string.app_name)) })
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            FloatingActionButton(onClick = viewModel::openCreateSheet) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = stringResource(R.string.new_rule_title),
+                )
+            }
+        },
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .imePadding(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = CONTENT_BOTTOM_PADDING.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "header") {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            item(key = "protection") {
-                ProtectionCard(
-                    protectionEnabled = uiState.protectionEnabled,
-                    onProtectionChange = onProtectionChange,
-                )
-            }
-
-            item(key = "support") {
-                Text(
-                    text = stringResource(R.string.protection_support),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            item(key = "summary") {
-                Text(
-                    text = rulesSummary(uiState.rules),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (uiState.rules.isEmpty()) {
-                item(key = "empty") { EmptyRulesCard() }
+            if (uiState.isLoading) {
+                item(key = "loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
             } else {
-                items(uiState.rules, key = { rule -> rule.id }) { rule ->
-                    RuleCard(
-                        rule = rule,
-                        onEnabledChange = { enabled -> onRuleEnabledChange(rule.id, enabled) },
-                        onRemove = { onRuleRemove(rule.id) },
+                item(key = "protection") {
+                    ProtectionCard(
+                        protectionEnabled = uiState.protectionEnabled,
+                        onProtectionChange = viewModel::onProtectionChange,
+                    )
+                }
+
+                item(key = "summary") {
+                    Text(
+                        text = rulesSummary(uiState.rules),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+
+                if (uiState.rules.isEmpty()) {
+                    item(key = "empty") { EmptyRulesItem() }
+                } else {
+                    items(uiState.rules, key = { rule -> rule.id }) { rule ->
+                        RuleCard(
+                            rule = rule,
+                            onEnabledChange = { enabled -> viewModel.onRuleEnabledChange(rule.id, enabled) },
+                            onRemove = { viewModel.onRuleRemove(rule.id) },
+                            onEdit = { viewModel.openEditSheet(rule.id) },
+                        )
+                    }
+                }
+
+                item(key = "transfer") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.import_rules))
+                        }
+                        OutlinedButton(
+                            onClick = { exportLauncher.launch(EXPORT_FILE_NAME) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(stringResource(R.string.export_rules))
+                        }
+                    }
+                }
+
+                item(key = "help") {
+                    Text(
+                        text = stringResource(R.string.help_wildcard),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }
+        }
+    }
 
-            item(key = "builder") {
-                RuleBuilder(
-                    kind = uiState.draftKind,
-                    input = uiState.draftInput,
-                    action = uiState.draftAction,
-                    onKindChange = onDraftKindChange,
-                    onInputChange = onDraftInputChange,
-                    onActionChange = onDraftActionChange,
-                    onAdd = onAddRules,
-                )
-            }
-
-            item(key = "transfer") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onImport) {
-                        Text(stringResource(R.string.import_rules))
-                    }
-                    TextButton(onClick = onExport) {
-                        Text(stringResource(R.string.export_rules))
-                    }
-                }
-            }
-
-            item(key = "help") {
-                Text(
-                    text = stringResource(R.string.help_wildcard),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    if (uiState.sheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::dismissSheet,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            RuleSheet(
+                isEditing = uiState.editingId != null,
+                kind = uiState.draftKind,
+                input = uiState.draftInput,
+                description = uiState.draftDescription,
+                action = uiState.draftAction,
+                onKindChange = viewModel::onDraftKindChange,
+                onInputChange = viewModel::onDraftInputChange,
+                onDescriptionChange = viewModel::onDraftDescriptionChange,
+                onActionChange = viewModel::onDraftActionChange,
+                onSubmit = viewModel::submitDraft,
+            )
         }
     }
 }
@@ -239,41 +257,20 @@ private fun ProtectionCard(
     protectionEnabled: Boolean,
     onProtectionChange: (Boolean) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (protectionEnabled) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (protectionEnabled) R.string.protection_active else R.string.protection_paused,
+                    ),
+                )
             },
-        ),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(
-                    if (protectionEnabled) R.string.protection_active else R.string.protection_paused,
-                ),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = if (protectionEnabled) {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = protectionEnabled,
-                onCheckedChange = onProtectionChange,
-                modifier = Modifier.scale(1.3f),
-            )
-        }
+            supportingContent = { Text(stringResource(R.string.protection_support)) },
+            trailingContent = {
+                Switch(checked = protectionEnabled, onCheckedChange = onProtectionChange)
+            },
+        )
     }
 }
 
@@ -282,161 +279,145 @@ private fun RuleCard(
     rule: FilterRule,
     onEnabledChange: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    onEdit: () -> Unit,
 ) {
-    val description = ruleDescription(rule)
+    val overline = when (rule.kind) {
+        RuleKind.DDD -> stringResource(
+            R.string.rule_kind_ddd,
+            RulePatternCodec.toInput(rule.pattern, RuleKind.DDD),
+        )
+        RuleKind.PREFIX -> stringResource(
+            R.string.rule_kind_prefix,
+            RulePatternCodec.toInput(rule.pattern, RuleKind.PREFIX),
+        )
+        RuleKind.INTERNATIONAL, RuleKind.PATTERN -> null
+    }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            modifier = Modifier.clickable(onClick = onEdit),
+            overlineContent = overline?.let { text -> { Text(text) } },
+            headlineContent = {
                 Text(
-                    text = if (rule.pattern.isEmpty()) {
+                    if (rule.kind == RuleKind.INTERNATIONAL) {
                         stringResource(R.string.rule_kind_international)
                     } else {
                         rule.pattern
                     },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontFamily = if (rule.pattern.isEmpty()) null else FontFamily.Monospace,
                 )
-                if (description != null) {
-                    Text(
-                        text = description,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            },
+            supportingContent = {
+                Text(
+                    text = rule.description ?: stringResource(
+                        if (rule.action == FilterAction.BLOCK) {
+                            R.string.action_block_chip
+                        } else {
+                            R.string.action_allow_chip
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = rule.enabled, onCheckedChange = onEnabledChange)
+                    IconButton(onClick = onRemove) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.remove_rule),
+                        )
+                    }
                 }
-            }
-            ActionBadge(action = rule.action)
-            Spacer(Modifier.width(8.dp))
-            Switch(
-                checked = rule.enabled,
-                onCheckedChange = onEnabledChange,
-            )
-            IconButton(onClick = onRemove) {
-                Icon(
-                    imageVector = Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.remove_rule),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ruleDescription(rule: FilterRule): String? = when (rule.kind) {
-    RuleKind.DDD -> stringResource(R.string.rule_kind_ddd, rule.pattern.removeSuffix("*"))
-    RuleKind.PREFIX -> stringResource(R.string.rule_kind_prefix, rule.pattern.removeSuffix("*"))
-    RuleKind.INTERNATIONAL -> null
-    RuleKind.PATTERN -> rule.label ?: rule.sourceId?.let { source ->
-        stringResource(R.string.rule_source_label, source)
-    }
-}
-
-@Composable
-private fun ActionBadge(action: FilterAction) {
-    val isBlock = action == FilterAction.BLOCK
-    Surface(
-        color = if (isBlock) {
-            MaterialTheme.colorScheme.errorContainer
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        },
-        contentColor = if (isBlock) {
-            MaterialTheme.colorScheme.onErrorContainer
-        } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        },
-        shape = RoundedCornerShape(percent = 50),
-    ) {
-        Text(
-            text = stringResource(
-                if (isBlock) R.string.action_block_chip else R.string.action_allow_chip,
-            ),
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            },
         )
     }
 }
 
 @Composable
-private fun EmptyRulesCard() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.empty_rules_title),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.empty_rules_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+private fun EmptyRulesItem() {
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.empty_rules_title)) },
+        supportingContent = { Text(stringResource(R.string.empty_rules_body)) },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RuleBuilder(
+private fun RuleSheet(
+    isEditing: Boolean,
     kind: RuleKind,
     input: String,
+    description: String,
     action: FilterAction,
     onKindChange: (RuleKind) -> Unit,
     onInputChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
     onActionChange: (FilterAction) -> Unit,
-    onAdd: () -> Unit,
+    onSubmit: () -> Unit,
 ) {
     val isValid = RuleDraftParser.isValid(kind, input)
     var expanded by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
-            text = stringResource(R.string.new_rule_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            text = stringResource(
+                if (isEditing) R.string.edit_rule_title else R.string.new_rule_title,
+            ),
+            style = MaterialTheme.typography.titleLarge,
         )
-        Spacer(Modifier.height(8.dp))
 
-        ExposedDropdownMenuBox(
-            expanded = expanded,
-            onExpandedChange = { open -> expanded = open },
-        ) {
-            OutlinedTextField(
-                value = kindLabel(kind),
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                label = { Text(stringResource(R.string.builder_kind_label)) },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    .fillMaxWidth(),
-            )
-            ExposedDropdownMenu(
+        if (isEditing) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.builder_kind_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = typeLabel(kind, input),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        } else {
+            ExposedDropdownMenuBox(
                 expanded = expanded,
-                onDismissRequest = { expanded = false },
+                onExpandedChange = { open -> expanded = open },
             ) {
-                RULE_KIND_OPTIONS.forEach { option ->
-                    DropdownMenuItem(
-                        text = { Text(kindLabel(option)) },
-                        onClick = {
-                            onKindChange(option)
-                            expanded = false
-                        },
-                    )
+                OutlinedTextField(
+                    value = kindOptionLabel(kind),
+                    onValueChange = {},
+                    readOnly = true,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.builder_kind_label)) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .fillMaxWidth(),
+                )
+                ExposedDropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    RULE_KIND_OPTIONS.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(kindOptionLabel(option)) },
+                            onClick = {
+                                onKindChange(option)
+                                expanded = false
+                            },
+                        )
+                    }
                 }
             }
         }
-
-        Spacer(Modifier.height(8.dp))
 
         when (kind) {
             RuleKind.DDD -> BuilderTextField(
@@ -444,21 +425,24 @@ private fun RuleBuilder(
                 onValueChange = onInputChange,
                 placeholder = stringResource(R.string.builder_ddd_placeholder),
                 keyboardType = KeyboardType.Ascii,
-                onDone = onAdd,
+                isValid = isValid,
+                onSubmit = onSubmit,
             )
             RuleKind.PREFIX -> BuilderTextField(
                 value = input,
                 onValueChange = onInputChange,
                 placeholder = stringResource(R.string.builder_prefix_placeholder),
                 keyboardType = KeyboardType.Number,
-                onDone = onAdd,
+                isValid = isValid,
+                onSubmit = onSubmit,
             )
             RuleKind.PATTERN -> BuilderTextField(
                 value = input,
                 onValueChange = onInputChange,
                 placeholder = stringResource(R.string.builder_pattern_placeholder),
                 keyboardType = KeyboardType.Ascii,
-                onDone = onAdd,
+                isValid = isValid,
+                onSubmit = onSubmit,
             )
             RuleKind.INTERNATIONAL -> Text(
                 text = stringResource(R.string.builder_international_hint),
@@ -467,27 +451,48 @@ private fun RuleBuilder(
             )
         }
 
-        Spacer(Modifier.height(8.dp))
-        Row(
+        OutlinedTextField(
+            value = description,
+            onValueChange = { value -> onDescriptionChange(value.take(FilterRule.MAX_DESCRIPTION_LENGTH)) },
+            label = { Text(stringResource(R.string.draft_description_label)) },
+            placeholder = { Text(stringResource(R.string.draft_description_placeholder)) },
+            supportingText = {
+                Text(
+                    stringResource(
+                        R.string.draft_description_counter,
+                        description.length,
+                        FilterRule.MAX_DESCRIPTION_LENGTH,
+                    ),
+                )
+            },
+            singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
+        )
+
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
                 selected = action == FilterAction.BLOCK,
                 onClick = { onActionChange(FilterAction.BLOCK) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 label = { Text(stringResource(R.string.action_block)) },
             )
-            Spacer(Modifier.width(8.dp))
-            FilterChip(
+            SegmentedButton(
                 selected = action == FilterAction.ALLOW,
                 onClick = { onActionChange(FilterAction.ALLOW) },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                 label = { Text(stringResource(R.string.action_allow)) },
             )
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onAdd, enabled = isValid) {
-                Text(stringResource(R.string.add_rule))
-            }
         }
+
+        Button(
+            onClick = onSubmit,
+            enabled = isValid,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(if (isEditing) R.string.action_save else R.string.add_rule))
+        }
+
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -497,25 +502,25 @@ private fun BuilderTextField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     keyboardType: KeyboardType,
-    onDone: () -> Unit,
+    isValid: Boolean,
+    onSubmit: () -> Unit,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         placeholder = { Text(placeholder) },
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
             imeAction = ImeAction.Done,
         ),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        keyboardActions = KeyboardActions(onDone = { if (isValid) onSubmit() }),
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
 @Composable
-private fun kindLabel(kind: RuleKind): String = stringResource(
+private fun kindOptionLabel(kind: RuleKind): String = stringResource(
     when (kind) {
         RuleKind.DDD -> R.string.builder_kind_ddd
         RuleKind.PREFIX -> R.string.builder_kind_prefix
@@ -524,46 +529,10 @@ private fun kindLabel(kind: RuleKind): String = stringResource(
     },
 )
 
-@Preview(showBackground = true, heightDp = 1000)
 @Composable
-private fun CallFilterContentPreview() {
-    BloqueioPessoalTheme {
-        CallFilterContent(
-            uiState = CallFilterUiState(
-                protectionEnabled = true,
-                rules = listOf(
-                    FilterRule(
-                        id = "1",
-                        pattern = "0303*",
-                        action = FilterAction.BLOCK,
-                        kind = RuleKind.PREFIX,
-                    ),
-                    FilterRule(
-                        id = "2",
-                        pattern = "",
-                        action = FilterAction.BLOCK,
-                        kind = RuleKind.INTERNATIONAL,
-                    ),
-                    FilterRule(
-                        id = "3",
-                        pattern = "11*",
-                        action = FilterAction.ALLOW,
-                        kind = RuleKind.DDD,
-                    ),
-                ),
-                draftKind = RuleKind.DDD,
-                draftInput = "11, 21",
-            ),
-            snackbarHostState = remember { SnackbarHostState() },
-            onProtectionChange = {},
-            onDraftKindChange = {},
-            onDraftInputChange = {},
-            onDraftActionChange = {},
-            onAddRules = {},
-            onRuleEnabledChange = { _, _ -> },
-            onRuleRemove = {},
-            onImport = {},
-            onExport = {},
-        )
-    }
+private fun typeLabel(kind: RuleKind, input: String): String = when (kind) {
+    RuleKind.DDD -> stringResource(R.string.rule_kind_ddd, input)
+    RuleKind.PREFIX -> stringResource(R.string.rule_kind_prefix, input)
+    RuleKind.INTERNATIONAL -> stringResource(R.string.rule_kind_international)
+    RuleKind.PATTERN -> stringResource(R.string.builder_kind_pattern)
 }

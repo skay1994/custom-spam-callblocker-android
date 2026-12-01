@@ -8,24 +8,21 @@ object CallDecisionEngine {
         rules: List<FilterRule>,
     ): Decision {
         if (!protectionEnabled) return Decision(FilterAction.ALLOW)
+        val e164Digits = number.e164Digits ?: return Decision(FilterAction.ALLOW)
 
-        val matches = rules
-            .asSequence()
-            .filter { rule -> rule.enabled }
-            .filter { rule -> rule.matches(number) }
-            .toList()
+        var blockMatch: FilterRule? = null
+        for (rule in rules) {
+            if (!rule.enabled || !rule.matches(number, e164Digits)) continue
+            if (rule.action == FilterAction.ALLOW) return Decision(FilterAction.ALLOW, rule)
+            if (blockMatch == null) blockMatch = rule
+        }
 
-        matches.firstOrNull { rule -> rule.action == FilterAction.ALLOW }
-            ?.let { rule -> return Decision(FilterAction.ALLOW, rule) }
-
-        matches.firstOrNull { rule -> rule.action == FilterAction.BLOCK }
-            ?.let { rule -> return Decision(FilterAction.BLOCK, rule) }
-
-        return Decision(FilterAction.ALLOW)
+        return blockMatch?.let { rule -> Decision(FilterAction.BLOCK, rule) }
+            ?: Decision(FilterAction.ALLOW)
     }
 
-    private fun FilterRule.matches(number: NormalizedNumber): Boolean = when (kind) {
+    private fun FilterRule.matches(number: NormalizedNumber, e164Digits: String): Boolean = when (kind) {
         RuleKind.INTERNATIONAL -> !number.isBrazilian
-        else -> PatternCache.of(pattern)?.matches(number) == true
+        else -> number.isBrazilian && PatternCache.of(pattern)?.matches(e164Digits) == true
     }
 }

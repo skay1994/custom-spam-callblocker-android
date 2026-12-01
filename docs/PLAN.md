@@ -7,8 +7,11 @@
 - Assume **apenas** o papel de triagem de chamadas do Android (`ROLE_CALL_SCREENING`).
 - Abre o discador que o usuário já usa (botão "Abrir telefone"), sem substituí-lo.
 - Aplica uma **lista de filtros** locais às chamadas **recebidas**.
-- Cada filtro tem: padrão, ação (bloquear/permitir), estado individual (ligado/desligado) e origem.
-- Padrões usam `*` como curinga de dígitos: `3198333*` bloqueia todo número que começa com esses dígitos.
+- Cada filtro tem: tipo (DDD, prefixo, internacional ou personalizado), padrão, ação
+  (bloquear/permitir), estado individual (ligado/desligado), descrição livre e origem.
+- Todo padrão é guardado no formato canônico **E.164 sem `+`**: `55` + número nacional.
+  `*` funciona como curinga de dígitos: `553198333*` bloqueia todo número que começa
+  com esses dígitos depois do código do país.
 - **Permitir vence bloquear.** Sem correspondência, a chamada passa.
 - Chave única de **pausa** da proteção, sem confirmação e sem prazo para reativar.
 - Importa e exporta filtros (JSON) e importa listas simples (`.txt`, um padrão por linha).
@@ -26,38 +29,67 @@
 
 ## Como faz
 
-1. `IncomingCallScreeningService` recebe a chamada, normaliza o número para o formato nacional
-   (remove `+55` e zeros à esquerda) e decide com as regras já carregadas em memória.
-2. Decisão: proteção pausada → permitir; regra **permitir** que casa → permitir;
-   regra **bloquear** que casa → bloquear; nada casou → permitir.
-3. Contatos não chegam ao serviço (o próprio Android os exclui), então não é preciso permissão de contatos.
-4. Filtros ficam persistidos no aparelho (DataStore) e são editados na tela única do app.
-5. Importação/exportação usam o seletor de documentos do Android (sem permissão de armazenamento).
+1. `IncomingCallScreeningService` recebe a chamada, normaliza o número para `e164Digits`
+   (`55` + número nacional) e decide com as regras já carregadas em memória.
+2. O telefone é **brasileiro por padrão**: só é estrangeiro quando chega com indicativo
+   explícito de outro país (`+` que não seja `+55`, ou `00` que não seja `0055`). Assim
+   `0303…`, `0800…`, `0900…`, `0300…`, `0500…` e números empresariais de 8 dígitos
+   (`4003…`, `4004…`) nunca caem no filtro Internacional.
+3. Decisão: proteção pausada → permitir; número sem dígitos → permitir; regra **permitir**
+   que casa → permitir; regra **bloquear** que casa → bloquear; nada casou → permitir.
+   Regras de padrão só valem para números brasileiros; a regra Internacional casa o resto.
+4. Contatos não chegam ao serviço (o próprio Android os exclui), então não é preciso permissão de contatos.
+5. Filtros ficam persistidos no aparelho (DataStore) e são criados/editados em uma única tela
+   Material 3 (FAB + modal), sem diálogos.
+6. Importação/exportação usam o seletor de documentos do Android (sem permissão de armazenamento).
 
 ## Modelo de um filtro
 
 ```json
 {
   "id": "8f1c...",
-  "pattern": "3198333*",
+  "pattern": "553198333*",
   "action": "BLOCK",
+  "kind": "PATTERN",
+  "description": "Celular do trabalho",
   "enabled": true,
   "sourceId": null
 }
 ```
 
-- `pattern`: dígitos e `*`; `*` casa com zero ou mais dígitos. O padrão é ancorado no número inteiro.
+- `pattern`: sempre canônico, `55` + número nacional + dígitos/`*`; `*` casa com zero ou
+  mais dígitos e o padrão é ancorado no número inteiro. DDD vira `5511*`, prefixo vira
+  `550303*` e o personalizado `3198333*` vira `553198333*`.
+- `kind`: `PATTERN`, `DDD`, `PREFIX` ou `INTERNATIONAL` (internacional não tem padrão).
+  JSON antigo sem `kind` é lido como `PATTERN`.
 - `action`: `BLOCK` ou `ALLOW`.
+- `description`: rótulo livre opcional (até 80 caracteres); não participa da decisão nem da
+  deduplicação.
 - `enabled`: desligar mantém o filtro salvo, sem reativação automática.
 - `sourceId`: `null` para filtro manual; id da fonte quando veio de lista externa.
 
-## Filtro pré-definido de exemplo
+## Filtros pré-definidos
 
-O app nasce com um filtro de exemplo (ligado) que demonstra o formato:
+O app nasce com dois filtros, ambos ligados:
 
 ```text
-0303*  →  bloquear prefixo 0303 (telemarketing, Anatel)
+550303*  →  bloquear prefixo 0303 (telemarketing, Anatel)
+Internacional → bloquear qualquer chamada de fora do Brasil
 ```
+
+Se o usuário apagar tudo, eles não voltam.
+
+## Limitações do 0303
+
+- O 0303 é um Código Não Geográfico de 11 dígitos (`0303` + 7), sem DDD. O zero inicial é
+  preservado: `03031234567` vira `5503031234567`.
+- Se a operadora entregar o 0303 **sem** o zero inicial, o filtro `550303*` não casa; nesse
+  caso crie um filtro personalizado `55303*`.
+- Um número estrangeiro entregue **sem** `+` seria tratado como brasileiro (caso raro). A
+  escolha é proposital: prevalece não bloquear número brasileiro por engano.
+- O zero de tronco só é removido quando o resto tem 10–11 dígitos e começa com um DDD
+  brasileiro válido; por isso `031983334444` vira `5531983334444`, mas `03031234567`
+  permanece `5503031234567`.
 
 ## Etapas
 
