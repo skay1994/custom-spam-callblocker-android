@@ -11,6 +11,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -103,6 +106,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -614,6 +618,7 @@ private fun SettingsScreen(
     onOpenDialer: () -> Unit,
 ) {
     val context = LocalContext.current
+    var accentsExpanded by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var notificationsEnabled by remember {
@@ -702,14 +707,12 @@ private fun SettingsScreen(
         }
 
         if (!(uiState.useSystemColor && uiState.systemColorAvailable)) {
-            item(key = "settings-accents-title") {
-                SettingsSectionTitle(R.string.settings_accents_title)
-            }
-            items(AccentColor.entries.toList(), key = { color -> "accent-" + color.name }) { color ->
-                AccentListItem(
-                    color = color,
-                    selected = uiState.accentColor == color,
-                    onClick = { onAccentColorChange(color) },
+            item(key = "settings-accents") {
+                AccentPaletteItem(
+                    current = uiState.accentColor,
+                    expanded = accentsExpanded,
+                    onToggle = { accentsExpanded = !accentsExpanded },
+                    onSelect = onAccentColorChange,
                 )
             }
         }
@@ -767,6 +770,54 @@ private fun SettingsScreen(
                 colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.settings_about_privacy)) },
             )
+        }
+    }
+}
+
+@Composable
+private fun AccentPaletteItem(
+    current: AccentColor,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelect: (AccentColor) -> Unit,
+) {
+    val currentRoles = current.roles(isSystemInDarkTheme())
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "accent-chevron",
+    )
+
+    Column {
+        ListItem(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onToggle),
+            colors = flatListItemColors(),
+            leadingContent = {
+                Surface(
+                    modifier = Modifier.size(24.dp),
+                    shape = CircleShape,
+                    color = currentRoles.primary,
+                ) {}
+            },
+            headlineContent = { Text(stringResource(R.string.settings_accents_title)) },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.rotate(chevronRotation),
+                )
+            },
+        )
+
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                AccentColor.entries.forEach { color ->
+                    AccentListItem(
+                        color = color,
+                        selected = current == color,
+                        onClick = { onSelect(color) },
+                    )
+                }
+            }
         }
     }
 }

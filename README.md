@@ -56,8 +56,9 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações.
 - **Configurações**: ligar/desligar a notificação e escolher a **cor de destaque** — a cor do
   sistema (Material You, com precedência quando ligada) ou uma das 11 cores do app (Azul,
-  Teal, Verde, Amarelo, Laranja, Vermelho, Rosa, Roxo, Índigo, Marrom e Cinza, o padrão). O
-  fundo neutro não muda ao alternar; "Sobre" mostra a versão e "Nenhum dado sai do aparelho".
+  Teal, Verde, Amarelo, Laranja, Vermelho, Rosa, Roxo, Índigo, Marrom e Cinza, o padrão), em
+  uma paleta recolhível. O fundo neutro não muda ao alternar; "Sobre" mostra a versão e
+  "Nenhum dado sai do aparelho".
 
 ## O que **não** faz
 
