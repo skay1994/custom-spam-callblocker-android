@@ -34,6 +34,20 @@ class RuleActionFilterTest {
     }
 
     @Test
+    fun `next advances in order and stops at the last filter`() {
+        assertEquals(RuleActionFilter.BLOCK, RuleActionFilter.ALL.next())
+        assertEquals(RuleActionFilter.ALLOW, RuleActionFilter.BLOCK.next())
+        assertEquals(RuleActionFilter.ALLOW, RuleActionFilter.ALLOW.next())
+    }
+
+    @Test
+    fun `previous goes back in order and stops at the first filter`() {
+        assertEquals(RuleActionFilter.ALL, RuleActionFilter.ALL.previous())
+        assertEquals(RuleActionFilter.ALL, RuleActionFilter.BLOCK.previous())
+        assertEquals(RuleActionFilter.BLOCK, RuleActionFilter.ALLOW.previous())
+    }
+
+    @Test
     fun `allow returns the exact allow rule`() {
         val filtered = rulesForFilter(rules, RuleActionFilter.ALLOW)
 
