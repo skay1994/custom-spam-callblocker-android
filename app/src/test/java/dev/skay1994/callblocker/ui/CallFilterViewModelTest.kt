@@ -11,6 +11,7 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.RuleKind
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CallFilterViewModelTest {
@@ -42,6 +44,7 @@ class CallFilterViewModelTest {
 
         override suspend fun add(rule: FilterRule): RuleAddResult {
             failure?.let { throw it }
+            addedRules = listOf(rule)
             return addResult
         }
 
@@ -91,6 +94,95 @@ class CallFilterViewModelTest {
         documents = documents,
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
+
+    @Test
+    fun `ddds from the builder become one rule each`() {
+        val repository = FakeRuleRepository()
+        repository.addResult = RuleAddResult(added = 2, duplicates = 0)
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftKindChange(RuleKind.DDD)
+        viewModel.onDraftInputChange("11, 21")
+        viewModel.addDraftRules()
+
+        val added = repository.addedRules.orEmpty()
+        assertEquals(listOf("11*", "21*"), added.map { it.pattern })
+        assertTrue(added.all { rule -> rule.kind == RuleKind.DDD && rule.action == FilterAction.BLOCK })
+        assertEquals("", viewModel.uiState.value.draftInput)
+
+        val message = viewModel.uiState.value.message as UiMessage.Quantity
+        assertEquals(R.plurals.added_filters, message.textResId)
+        assertEquals(2, message.quantity)
+    }
+
+    @Test
+    fun `international builder adds a rule without pattern`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftKindChange(RuleKind.INTERNATIONAL)
+        viewModel.addDraftRules()
+
+        val added = repository.addedRules.orEmpty()
+        assertEquals(1, added.size)
+        assertEquals("", added.single().pattern)
+        assertEquals(RuleKind.INTERNATIONAL, added.single().kind)
+    }
+
+    @Test
+    fun `builder uses the selected action`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftInputChange("0303")
+        viewModel.onDraftKindChange(RuleKind.PREFIX)
+        viewModel.onDraftActionChange(FilterAction.ALLOW)
+        viewModel.addDraftRules()
+
+        assertEquals(FilterAction.ALLOW, repository.addedRules?.single()?.action)
+        assertEquals(RuleKind.PREFIX, repository.addedRules?.single()?.kind)
+    }
+
+    @Test
+    fun `invalid builder input adds nothing`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftInputChange("1")
+        viewModel.addDraftRules()
+
+        assertNull(repository.addedRules)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `duplicate builder input keeps the draft and reports it`() {
+        val repository = FakeRuleRepository()
+        repository.addResult = RuleAddResult(added = 0, duplicates = 1)
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftInputChange("11")
+        viewModel.addDraftRules()
+
+        assertEquals("11", viewModel.uiState.value.draftInput)
+        assertEquals(
+            R.string.snackbar_duplicate_rule,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `accepted builder input is cleared after success`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onDraftInputChange("11")
+        viewModel.addDraftRules()
+
+        assertEquals("", viewModel.uiState.value.draftInput)
+        val message = viewModel.uiState.value.message as UiMessage.Quantity
+        assertEquals(1, message.quantity)
+    }
 
     @Test
     fun `json document is routed to importJson`() {
@@ -178,31 +270,6 @@ class CallFilterViewModelTest {
         viewModel.onProtectionChange(false)
 
         assertEquals(R.string.snackbar_save_failed, (viewModel.uiState.value.message as UiMessage.Text).textResId)
-    }
-
-    @Test
-    fun `duplicate draft keeps the draft and reports it`() {
-        val repository = FakeRuleRepository()
-        repository.addResult = RuleAddResult(added = 0, duplicates = 1)
-        val viewModel = viewModel(repository)
-
-        viewModel.onDraftPatternChange("3199*")
-        viewModel.addDraftRule()
-
-        assertEquals("3199*", viewModel.uiState.value.draftPattern)
-        assertEquals(R.string.snackbar_duplicate_rule, (viewModel.uiState.value.message as UiMessage.Text).textResId)
-    }
-
-    @Test
-    fun `accepted draft is cleared after success`() {
-        val repository = FakeRuleRepository()
-        val viewModel = viewModel(repository)
-
-        viewModel.onDraftPatternChange("3199*")
-        viewModel.addDraftRule()
-
-        assertEquals("", viewModel.uiState.value.draftPattern)
-        assertNull(viewModel.uiState.value.message)
     }
 
     @Test

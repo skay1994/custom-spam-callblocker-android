@@ -17,7 +17,8 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
-import dev.skay1994.callblocker.domain.WildcardPattern
+import dev.skay1994.callblocker.domain.RuleDraftParser
+import dev.skay1994.callblocker.domain.RuleKind
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,8 @@ class CallFilterViewModel(
 
     private val coroutineScope: CoroutineScope = scope ?: viewModelScope
 
-    private val draftPattern = MutableStateFlow("")
+    private val draftKind = MutableStateFlow(RuleKind.DDD)
+    private val draftInput = MutableStateFlow("")
     private val draftAction = MutableStateFlow(FilterAction.BLOCK)
     private val message = MutableStateFlow<UiMessage?>(null)
     private var lastMessageId = 0L
@@ -50,14 +52,16 @@ class CallFilterViewModel(
 
     val uiState: StateFlow<CallFilterUiState> = combine(
         ruleState,
-        draftPattern,
+        draftKind,
+        draftInput,
         draftAction,
         message,
-    ) { state, pattern, action, currentMessage ->
+    ) { state, kind, input, action, currentMessage ->
         CallFilterUiState(
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
-            draftPattern = pattern,
+            draftKind = kind,
+            draftInput = input,
             draftAction = action,
             message = currentMessage,
         )
@@ -77,31 +81,39 @@ class CallFilterViewModel(
         }
     }
 
-    fun onDraftPatternChange(pattern: String) {
-        draftPattern.value = pattern
+    fun onDraftKindChange(kind: RuleKind) {
+        draftKind.value = kind
+    }
+
+    fun onDraftInputChange(input: String) {
+        draftInput.value = input
     }
 
     fun onDraftActionChange(action: FilterAction) {
         draftAction.value = action
     }
 
-    fun addDraftRule() {
-        val pattern = draftPattern.value.trim()
-        if (!WildcardPattern.isValid(pattern)) return
-
+    fun addDraftRules() {
+        val kind = draftKind.value
+        val patterns = RuleDraftParser.parse(kind, draftInput.value) ?: return
         val action = draftAction.value
+
         coroutineScope.launch {
             runCatching {
-                repository.add(
-                    FilterRule(
-                        id = UUID.randomUUID().toString(),
-                        pattern = pattern,
-                        action = action,
-                    ),
+                repository.addAll(
+                    patterns.map { pattern ->
+                        FilterRule(
+                            id = UUID.randomUUID().toString(),
+                            pattern = pattern,
+                            action = action,
+                            kind = kind,
+                        )
+                    },
                 )
             }.onSuccess { result ->
                 if (result.added > 0) {
-                    draftPattern.value = ""
+                    draftInput.value = ""
+                    postQuantity(R.plurals.added_filters, result.added, result.added)
                 } else {
                     postText(R.string.snackbar_duplicate_rule)
                 }

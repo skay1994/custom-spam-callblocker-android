@@ -11,19 +11,21 @@ object CallDecisionEngine {
 
         val matches = rules
             .asSequence()
-            .filter { it.enabled }
-            .mapNotNull { rule -> PatternCache.of(rule.pattern)?.let { MatchedRule(rule, it) } }
-            .filter { it.pattern.matches(number) }
+            .filter { rule -> rule.enabled }
+            .filter { rule -> rule.matches(number) }
             .toList()
 
-        matches.firstOrNull { it.rule.action == FilterAction.ALLOW }
-            ?.let { return Decision(FilterAction.ALLOW, it.rule) }
+        matches.firstOrNull { rule -> rule.action == FilterAction.ALLOW }
+            ?.let { rule -> return Decision(FilterAction.ALLOW, rule) }
 
-        matches.firstOrNull { it.rule.action == FilterAction.BLOCK }
-            ?.let { return Decision(FilterAction.BLOCK, it.rule) }
+        matches.firstOrNull { rule -> rule.action == FilterAction.BLOCK }
+            ?.let { rule -> return Decision(FilterAction.BLOCK, rule) }
 
         return Decision(FilterAction.ALLOW)
     }
 
-    private class MatchedRule(val rule: FilterRule, val pattern: WildcardPattern)
+    private fun FilterRule.matches(number: NormalizedNumber): Boolean = when (kind) {
+        RuleKind.INTERNATIONAL -> !number.isBrazilian
+        else -> PatternCache.of(pattern)?.matches(number) == true
+    }
 }

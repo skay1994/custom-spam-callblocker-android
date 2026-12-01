@@ -2,6 +2,7 @@ package dev.skay1994.callblocker.data
 
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.RuleKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -25,27 +26,34 @@ class DefaultRuleRepositoryTest {
         }
     }
 
-    private fun rule(pattern: String, action: FilterAction = FilterAction.BLOCK, id: String = "id-$pattern") =
-        FilterRule(id = id, pattern = pattern, action = action)
+    private fun rule(
+        pattern: String,
+        action: FilterAction = FilterAction.BLOCK,
+        id: String = "id-$pattern",
+        kind: RuleKind = RuleKind.PATTERN,
+    ) = FilterRule(id = id, pattern = pattern, action = action, kind = kind)
 
     @Test
-    fun `first use exposes the 0303 default with protection enabled`() = runBlocking {
+    fun `first use exposes exactly the two default filters`() = runBlocking {
         val state = DefaultRuleRepository(FakeRuleStorage()).state.first()
 
-        assertEquals(1, state.rules.size)
-        state.rules.single().let { rule ->
-            assertEquals(DefaultFilters.TELEMARKETING_PATTERN, rule.pattern)
-            assertEquals(FilterAction.BLOCK, rule.action)
-            assertTrue(rule.enabled)
-            assertNull(rule.sourceId)
-            assertNull(rule.label)
-        }
+        assertEquals(2, state.rules.size)
+        assertTrue(state.rules.all { rule -> rule.enabled })
+        assertEquals(FilterAction.BLOCK, state.rules.map { it.action }.distinct().single())
         assertTrue(state.protectionEnabled)
         assertFalse(state.storageCorrupted)
+
+        val prefix = state.rules.single { rule -> rule.kind == RuleKind.PREFIX }
+        assertEquals(DefaultFilters.TELEMARKETING_PATTERN, prefix.pattern)
+        assertNull(prefix.sourceId)
+        assertNull(prefix.label)
+
+        val international = state.rules.single { rule -> rule.kind == RuleKind.INTERNATIONAL }
+        assertEquals("", international.pattern)
     }
 
     @Test
-    fun `deleting every rule does not bring the default back`() = runBlocking {
+    fun `deleting every rule does not bring the defaults back`() = runBlocking {
         val storage = FakeRuleStorage()
         val repository = DefaultRuleRepository(storage)
 
@@ -60,16 +68,16 @@ class DefaultRuleRepositoryTest {
     fun `paused protection and disabled rule survive a restart`() = runBlocking {
         val storage = FakeRuleStorage()
         val repository = DefaultRuleRepository(storage)
-        val defaultId = repository.state.first().rules.single().id
+        val ruleId = repository.state.first().rules.first().id
 
         repository.setProtectionEnabled(false)
-        repository.setEnabled(defaultId, false)
+        repository.setEnabled(ruleId, false)
 
         val restarted = DefaultRuleRepository(storage)
         val state = restarted.state.first()
 
         assertFalse(state.protectionEnabled)
-        assertFalse(state.rules.single().enabled)
+        assertFalse(state.rules.single { rule -> rule.id == ruleId }.enabled)
     }
 
     @Test
@@ -79,7 +87,7 @@ class DefaultRuleRepositoryTest {
         assertEquals(RuleAddResult(added = 1, duplicates = 0), repository.add(rule("3199*")))
         assertEquals(RuleAddResult(added = 0, duplicates = 1), repository.add(rule("3199*", id = "other")))
         assertEquals(RuleAddResult(added = 1, duplicates = 0), repository.add(rule("3199*", FilterAction.ALLOW)))
-        assertEquals(3, repository.state.first().rules.size)
+        assertEquals(4, repository.state.first().rules.size)
     }
 
     @Test
@@ -89,6 +97,21 @@ class DefaultRuleRepositoryTest {
         val result = repository.addAll(listOf(rule("11*", id = "a"), rule("11*", id = "b"), rule("12*", id = "c")))
 
         assertEquals(RuleAddResult(added = 2, duplicates = 1), result)
+        assertEquals(4, repository.state.first().rules.size)
+    }
+
+    @Test
+    fun `international rule is deduplicated by kind`() = runBlocking {
+        val repository = DefaultRuleRepository(FakeRuleStorage())
+
+        assertEquals(
+            RuleAddResult(added = 0, duplicates = 1),
+            repository.add(rule("", id = "international", kind = RuleKind.INTERNATIONAL)),
+        )
+        assertEquals(
+            RuleAddResult(added = 1, duplicates = 0),
+            repository.add(rule("", action = FilterAction.ALLOW, id = "international-allow", kind = RuleKind.INTERNATIONAL)),
+        )
         assertEquals(3, repository.state.first().rules.size)
     }
 
@@ -98,7 +121,7 @@ class DefaultRuleRepositoryTest {
         val state = repository.state.first()
 
         assertTrue(state.storageCorrupted)
-        assertEquals(DefaultFilters.TELEMARKETING_PATTERN, state.rules.single().pattern)
+        assertEquals(2, state.rules.size)
     }
 
     @Test
@@ -110,7 +133,7 @@ class DefaultRuleRepositoryTest {
         )
 
         assertEquals(JsonImportResult.UnsupportedVersion, result)
-        assertEquals(DefaultFilters.TELEMARKETING_PATTERN, repository.state.first().rules.single().pattern)
+        assertEquals(2, repository.state.first().rules.size)
     }
 
     @Test
@@ -163,6 +186,28 @@ class DefaultRuleRepositoryTest {
     }
 
     @Test
+    fun `import accepts the international kind without a pattern`() = runBlocking {
+        val repository = DefaultRuleRepository(FakeRuleStorage())
+
+        val result = repository.importJson(
+            """
+            [
+              {"id": "i1", "pattern": "", "action": "BLOCK", "kind": "INTERNATIONAL"},
+              {"id": "i2", "pattern": "", "action": "BLOCK", "kind": "INTERNATIONAL"},
+              {"id": "p1", "pattern": "0303*", "action": "BLOCK", "kind": "PREFIX"}
+            ]
+            """.trimIndent(),
+        )
+
+        assertEquals(JsonImportResult.Imported(ruleCount = 2, discardedRules = 0, duplicateRules = 1), result)
+        val rules = repository.state.first().rules
+        assertEquals(2, rules.size)
+        assertEquals(RuleKind.INTERNATIONAL, rules.first().kind)
+        assertEquals("", rules.first().pattern)
+        assertEquals(RuleKind.PREFIX, rules.last().kind)
+    }
+
+    @Test
     fun `import without any valid rule keeps the current filters`() = runBlocking {
         val repository = DefaultRuleRepository(FakeRuleStorage())
 
@@ -171,11 +216,11 @@ class DefaultRuleRepositoryTest {
         )
 
         assertEquals(JsonImportResult.Invalid, result)
-        assertEquals(DefaultFilters.TELEMARKETING_PATTERN, repository.state.first().rules.single().pattern)
+        assertEquals(2, repository.state.first().rules.size)
     }
 
     @Test
-    fun `export contains the document header and the current rules`() = runBlocking {
+    fun `export contains the document header and both defaults`() = runBlocking {
         val repository = DefaultRuleRepository(FakeRuleStorage())
 
         val exported = repository.exportJson()
@@ -183,7 +228,9 @@ class DefaultRuleRepositoryTest {
 
         assertEquals(FilterBackup.CURRENT_VERSION, document?.version)
         assertEquals(true, document?.protectionEnabled)
-        assertEquals(DefaultFilters.TELEMARKETING_PATTERN, document?.filters?.single()?.pattern)
+        assertEquals(2, document?.filters?.size)
+        assertTrue(document?.filters.orEmpty().any { rule -> rule.kind == RuleKind.INTERNATIONAL })
+        assertTrue(document?.filters.orEmpty().any { rule -> rule.pattern == DefaultFilters.TELEMARKETING_PATTERN })
         assertTrue(exported.contains("exportedAt"))
     }
 }

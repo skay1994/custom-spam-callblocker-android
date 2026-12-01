@@ -2,6 +2,7 @@ package dev.skay1994.callblocker.data
 
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.WildcardPattern
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -87,8 +88,13 @@ class DefaultRuleRepository(private val storage: RuleStorage) : RuleRepository {
         val document = RuleJsonCodec.decodeDocument(json) ?: return JsonImportResult.Invalid
         if (document.version > FilterBackup.CURRENT_VERSION) return JsonImportResult.UnsupportedVersion
 
-        val validRules = document.filters.filter { rule -> WildcardPattern.of(rule.pattern) != null }
-        val discardedRules = document.filters.size - validRules.size
+        val normalizedRules = document.filters.map { rule ->
+            if (rule.kind == RuleKind.INTERNATIONAL) rule.copy(pattern = "") else rule
+        }
+        val validRules = normalizedRules.filter { rule ->
+            rule.kind == RuleKind.INTERNATIONAL || WildcardPattern.of(rule.pattern) != null
+        }
+        val discardedRules = normalizedRules.size - validRules.size
         val uniqueRules = validRules.distinctBy { it.dedupeKey }
         val duplicateRules = validRules.size - uniqueRules.size
         if (uniqueRules.isEmpty()) return JsonImportResult.Invalid
@@ -110,6 +116,16 @@ class DefaultRuleRepository(private val storage: RuleStorage) : RuleRepository {
     private fun defaultBackup(): FilterBackup =
         FilterBackup(protectionEnabled = true, filters = DefaultFilters.create())
 
-    private val FilterRule.dedupeKey: Pair<String, FilterAction>
-        get() = pattern to action
+    private val FilterRule.dedupeKey: RuleKey
+        get() = if (kind == RuleKind.INTERNATIONAL) {
+            RuleKey(kind = RuleKind.INTERNATIONAL, pattern = "", action = action)
+        } else {
+            RuleKey(kind = null, pattern = pattern, action = action)
+        }
+
+    private data class RuleKey(
+        val kind: RuleKind?,
+        val pattern: String,
+        val action: FilterAction,
+    )
 }

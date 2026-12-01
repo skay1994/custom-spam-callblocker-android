@@ -23,6 +23,11 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,8 +43,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -55,15 +62,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
-import dev.skay1994.callblocker.data.DefaultFilters
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
-import dev.skay1994.callblocker.domain.WildcardPattern
+import dev.skay1994.callblocker.domain.RuleDraftParser
+import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
+private val RULE_KIND_OPTIONS = listOf(
+    RuleKind.DDD,
+    RuleKind.PREFIX,
+    RuleKind.INTERNATIONAL,
+    RuleKind.PATTERN,
+)
 
 @Composable
 fun CallFilterRoute(viewModel: CallFilterViewModel) {
@@ -95,9 +108,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
         uiState = uiState,
         snackbarHostState = snackbarHostState,
         onProtectionChange = viewModel::onProtectionChange,
-        onDraftPatternChange = viewModel::onDraftPatternChange,
+        onDraftKindChange = viewModel::onDraftKindChange,
+        onDraftInputChange = viewModel::onDraftInputChange,
         onDraftActionChange = viewModel::onDraftActionChange,
-        onAddRule = viewModel::addDraftRule,
+        onAddRules = viewModel::addDraftRules,
         onRuleEnabledChange = viewModel::onRuleEnabledChange,
         onRuleRemove = viewModel::onRuleRemove,
         onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
@@ -110,9 +124,10 @@ fun CallFilterContent(
     uiState: CallFilterUiState,
     snackbarHostState: SnackbarHostState,
     onProtectionChange: (Boolean) -> Unit,
-    onDraftPatternChange: (String) -> Unit,
+    onDraftKindChange: (RuleKind) -> Unit,
+    onDraftInputChange: (String) -> Unit,
     onDraftActionChange: (FilterAction) -> Unit,
-    onAddRule: () -> Unit,
+    onAddRules: () -> Unit,
     onRuleEnabledChange: (String, Boolean) -> Unit,
     onRuleRemove: (String) -> Unit,
     onImport: () -> Unit,
@@ -172,13 +187,15 @@ fun CallFilterContent(
                 }
             }
 
-            item(key = "editor") {
-                NewRuleEditor(
-                    pattern = uiState.draftPattern,
+            item(key = "builder") {
+                RuleBuilder(
+                    kind = uiState.draftKind,
+                    input = uiState.draftInput,
                     action = uiState.draftAction,
-                    onPatternChange = onDraftPatternChange,
+                    onKindChange = onDraftKindChange,
+                    onInputChange = onDraftInputChange,
                     onActionChange = onDraftActionChange,
-                    onAdd = onAddRule,
+                    onAdd = onAddRules,
                 )
             }
 
@@ -277,9 +294,13 @@ private fun RuleCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = rule.pattern,
+                    text = if (rule.pattern.isEmpty()) {
+                        stringResource(R.string.rule_kind_international)
+                    } else {
+                        rule.pattern
+                    },
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = if (rule.pattern.isEmpty()) null else FontFamily.Monospace,
                 )
                 if (description != null) {
                     Text(
@@ -308,11 +329,13 @@ private fun RuleCard(
 }
 
 @Composable
-private fun ruleDescription(rule: FilterRule): String? = when {
-    rule.label != null -> rule.label
-    rule.sourceId != null -> stringResource(R.string.rule_source_label, rule.sourceId)
-    rule.pattern == DefaultFilters.TELEMARKETING_PATTERN -> stringResource(R.string.rule_telemarketing_label)
-    else -> null
+private fun ruleDescription(rule: FilterRule): String? = when (rule.kind) {
+    RuleKind.DDD -> stringResource(R.string.rule_kind_ddd, rule.pattern.removeSuffix("*"))
+    RuleKind.PREFIX -> stringResource(R.string.rule_kind_prefix, rule.pattern.removeSuffix("*"))
+    RuleKind.INTERNATIONAL -> null
+    RuleKind.PATTERN -> rule.label ?: rule.sourceId?.let { source ->
+        stringResource(R.string.rule_source_label, source)
+    }
 }
 
 @Composable
@@ -359,15 +382,19 @@ private fun EmptyRulesCard() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun NewRuleEditor(
-    pattern: String,
+private fun RuleBuilder(
+    kind: RuleKind,
+    input: String,
     action: FilterAction,
-    onPatternChange: (String) -> Unit,
+    onKindChange: (RuleKind) -> Unit,
+    onInputChange: (String) -> Unit,
     onActionChange: (FilterAction) -> Unit,
     onAdd: () -> Unit,
 ) {
-    val isValid = WildcardPattern.isValid(pattern.trim())
+    val isValid = RuleDraftParser.isValid(kind, input)
+    var expanded by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -376,19 +403,70 @@ private fun NewRuleEditor(
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = pattern,
-            onValueChange = onPatternChange,
-            placeholder = { Text(stringResource(R.string.new_rule_placeholder)) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            keyboardOptions = KeyboardOptions(
+
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { open -> expanded = open },
+        ) {
+            OutlinedTextField(
+                value = kindLabel(kind),
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                label = { Text(stringResource(R.string.builder_kind_label)) },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                RULE_KIND_OPTIONS.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(kindLabel(option)) },
+                        onClick = {
+                            onKindChange(option)
+                            expanded = false
+                        },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        when (kind) {
+            RuleKind.DDD -> BuilderTextField(
+                value = input,
+                onValueChange = onInputChange,
+                placeholder = stringResource(R.string.builder_ddd_placeholder),
                 keyboardType = KeyboardType.Ascii,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { if (isValid) onAdd() }),
-            modifier = Modifier.fillMaxWidth(),
-        )
+                onDone = onAdd,
+            )
+            RuleKind.PREFIX -> BuilderTextField(
+                value = input,
+                onValueChange = onInputChange,
+                placeholder = stringResource(R.string.builder_prefix_placeholder),
+                keyboardType = KeyboardType.Number,
+                onDone = onAdd,
+            )
+            RuleKind.PATTERN -> BuilderTextField(
+                value = input,
+                onValueChange = onInputChange,
+                placeholder = stringResource(R.string.builder_pattern_placeholder),
+                keyboardType = KeyboardType.Ascii,
+                onDone = onAdd,
+            )
+            RuleKind.INTERNATIONAL -> Text(
+                text = stringResource(R.string.builder_international_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -413,7 +491,40 @@ private fun NewRuleEditor(
     }
 }
 
-@Preview(showBackground = true, heightDp = 900)
+@Composable
+private fun BuilderTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    keyboardType: KeyboardType,
+    onDone: () -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = KeyboardOptions(
+            keyboardType = keyboardType,
+            imeAction = ImeAction.Done,
+        ),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun kindLabel(kind: RuleKind): String = stringResource(
+    when (kind) {
+        RuleKind.DDD -> R.string.builder_kind_ddd
+        RuleKind.PREFIX -> R.string.builder_kind_prefix
+        RuleKind.INTERNATIONAL -> R.string.builder_kind_international
+        RuleKind.PATTERN -> R.string.builder_kind_pattern
+    },
+)
+
+@Preview(showBackground = true, heightDp = 1000)
 @Composable
 private fun CallFilterContentPreview() {
     BloqueioPessoalTheme {
@@ -423,22 +534,32 @@ private fun CallFilterContentPreview() {
                 rules = listOf(
                     FilterRule(
                         id = "1",
-                        pattern = DefaultFilters.TELEMARKETING_PATTERN,
+                        pattern = "0303*",
                         action = FilterAction.BLOCK,
+                        kind = RuleKind.PREFIX,
                     ),
                     FilterRule(
                         id = "2",
-                        pattern = "3198333*",
+                        pattern = "",
+                        action = FilterAction.BLOCK,
+                        kind = RuleKind.INTERNATIONAL,
+                    ),
+                    FilterRule(
+                        id = "3",
+                        pattern = "11*",
                         action = FilterAction.ALLOW,
+                        kind = RuleKind.DDD,
                     ),
                 ),
-                draftPattern = "3199",
+                draftKind = RuleKind.DDD,
+                draftInput = "11, 21",
             ),
             snackbarHostState = remember { SnackbarHostState() },
             onProtectionChange = {},
-            onDraftPatternChange = {},
+            onDraftKindChange = {},
+            onDraftInputChange = {},
             onDraftActionChange = {},
-            onAddRule = {},
+            onAddRules = {},
             onRuleEnabledChange = { _, _ -> },
             onRuleRemove = {},
             onImport = {},
