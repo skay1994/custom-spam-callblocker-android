@@ -8,6 +8,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.skay1994.callblocker.data.BlockLogEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -74,6 +75,52 @@ class BlockNotifierTest {
     fun `denied permission publishes nothing without throwing`() {
         BlockNotifier.publish(context, entry, filterLabel = "Telemarketing", enabled = true)
 
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+    }
+
+    @Test
+    fun `test notification publishes on the blocked calls channel with the test text`() {
+        grantNotificationPermission()
+
+        val sent = BlockNotifier.publishTest(
+            context,
+            filterLabel = "Notificação de teste",
+            enabled = true,
+        )
+
+        assertTrue(sent)
+        val notification = shadowOf(notificationManager).allNotifications.single()
+        assertEquals(BlockNotifier.CHANNEL_ID, notification.channelId)
+        val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+        assertTrue(text.contains("+55 11 99999-0000"))
+        assertTrue(text.contains("Notificação de teste"))
+        assertEquals(Notification.VISIBILITY_PRIVATE, notification.visibility)
+        assertTrue(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
+    }
+
+    @Test
+    fun `test notification respects the disabled switch`() {
+        grantNotificationPermission()
+
+        val sent = BlockNotifier.publishTest(
+            context,
+            filterLabel = "Notificação de teste",
+            enabled = false,
+        )
+
+        assertFalse(sent)
+        assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
+    }
+
+    @Test
+    fun `test notification without permission publishes nothing and does not throw`() {
+        val sent = BlockNotifier.publishTest(
+            context,
+            filterLabel = "Notificação de teste",
+            enabled = true,
+        )
+
+        assertFalse(sent)
         assertTrue(shadowOf(notificationManager).allNotifications.isEmpty())
     }
 

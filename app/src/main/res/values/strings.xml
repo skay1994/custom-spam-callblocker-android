@@ -26,6 +26,11 @@
     <string name="settings_section_notifications">Notificações</string>
     <string name="settings_notify_title">Notificar chamadas bloqueadas</string>
     <string name="settings_notify_blocked">O sistema está bloqueando as notificações deste app.</string>
+    <string name="settings_test_notification">Enviar notificação de teste</string>
+    <string name="settings_test_notification_label">Notificação de teste</string>
+    <string name="settings_test_notification_disabled">Ative as notificações para testar</string>
+    <string name="settings_test_notification_sent">Notificação enviada</string>
+    <string name="settings_test_notification_denied">Notificação não enviada: verifique a permissão de notificações.</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
     <string name="settings_accent_row">Cor de destaque: %1$s</string>
