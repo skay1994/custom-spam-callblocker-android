@@ -1,5 +1,16 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+// Assinatura estável opcional (CI): sem as variáveis o build local segue com o debug padrão.
+val stableKeystorePath = System.getenv("KEYSTORE_PATH")
+val stableKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
+val stableKeyAlias = System.getenv("KEY_ALIAS")
+val stableKeyPassword = System.getenv("KEY_PASSWORD")
+val stableKeystoreFile = stableKeystorePath?.let { path -> file(path) }
+val hasStableSigning = stableKeystoreFile?.exists() == true &&
+    !stableKeystorePassword.isNullOrBlank() &&
+    !stableKeyAlias.isNullOrBlank() &&
+    !stableKeyPassword.isNullOrBlank()
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -19,9 +30,30 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (hasStableSigning) {
+            create("stable") {
+                storeFile = stableKeystoreFile
+                storePassword = stableKeystorePassword
+                keyAlias = stableKeyAlias
+                keyPassword = stableKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            applicationIdSuffix = ""
+            if (hasStableSigning) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
+        }
         release {
             isMinifyEnabled = false
+            applicationIdSuffix = ""
+            if (hasStableSigning) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

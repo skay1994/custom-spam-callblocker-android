@@ -189,6 +189,37 @@ Instalar no aparelho:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Assinatura estável (CI)
+
+Cada runner do GitHub gera um keystore de debug novo, então APKs de builds diferentes saem com
+assinaturas diferentes e o Android recusa a atualização ("signatures do not match"). O workflow
+assina com um keystore fixo quando os quatro secrets existem; sem eles, o build local continua
+usando o debug padrão. Debug e release usam a mesma chave e o mesmo `applicationId` (sem
+sufixo), então um instala por cima do outro.
+
+Gerar o keystore (guarde o `.jks` e as senhas fora do repositório):
+
+```bash
+keytool -genkeypair -v -keystore bloqueio-pessoal.jks \
+  -alias bloqueio-pessoal -keyalg RSA -keysize 2048 -validity 10000 \
+  -storepass 'SENHA_FORTE' -keypass 'SENHA_FORTE'
+base64 -w0 bloqueio-pessoal.jks > keystore.b64   # no macOS: base64 -i
+```
+
+Subir os quatro secrets no repositório:
+
+```bash
+gh secret set ANDROID_KEYSTORE_BASE64 < keystore.b64
+gh secret set ANDROID_KEYSTORE_PASSWORD --body 'SENHA_FORTE'
+gh secret set ANDROID_KEY_ALIAS --body 'bloqueio-pessoal'
+gh secret set ANDROID_KEY_PASSWORD --body 'SENHA_FORTE'
+```
+
+O workflow decodifica o keystore em `$RUNNER_TEMP/keystore.jks` e exporta `KEYSTORE_PATH`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS` e `KEY_PASSWORD`; o Gradle usa esses valores para criar a
+configuração `stable` e aplicá-la em **debug e release**. `*.jks` e `*.keystore` já estão no
+`.gitignore`; nunca versione o keystore, o `.b64` nem as senhas.
+
 ## Estrutura
 
 ```text
