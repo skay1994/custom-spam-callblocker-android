@@ -770,6 +770,26 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `draft input is sanitized by the selected kind`() {
+        val viewModel = viewModel()
+        viewModel.openCreateSheet()
+
+        viewModel.onDraftInputChange("11, 21x")
+        assertEquals("11, 21", viewModel.uiState.value.draftInput)
+
+        viewModel.onDraftKindChange(RuleKind.PREFIX)
+        viewModel.onDraftInputChange("0303a")
+        assertEquals("0303", viewModel.uiState.value.draftInput)
+
+        viewModel.onDraftKindChange(RuleKind.PATTERN)
+        viewModel.onDraftInputChange("3198*33 letras")
+        assertEquals("3198*33", viewModel.uiState.value.draftInput)
+
+        viewModel.onDraftInputChange("abc")
+        assertEquals("", viewModel.uiState.value.draftInput)
+    }
+
+    @Test
     fun `editing a canonical pattern round trips without duplicating`() {
         val repository = FakeRuleRepository(
             RuleStoreState(
