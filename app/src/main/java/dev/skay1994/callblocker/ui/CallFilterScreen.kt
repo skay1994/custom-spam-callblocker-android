@@ -385,22 +385,15 @@ private fun HomeScreen(
 
                 detectHorizontalDragGestures(
                     onDragStart = { accumulated = 0f },
-                    onDragEnd = { accumulated = 0f },
+                    onDragEnd = {
+                        val target = swipeTarget(accumulated, threshold, currentFilter)
+                        accumulated = 0f
+                        selectFilter(target)
+                    },
                     onDragCancel = { accumulated = 0f },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
                         accumulated += dragAmount
-
-                        when {
-                            accumulated <= -threshold -> {
-                                accumulated = 0f
-                                selectFilter(currentFilter.next())
-                            }
-                            accumulated >= threshold -> {
-                                accumulated = 0f
-                                selectFilter(currentFilter.previous())
-                            }
-                        }
                     },
                 )
             },
