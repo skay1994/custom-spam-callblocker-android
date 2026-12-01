@@ -2,6 +2,7 @@ package dev.skay1994.callblocker.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -23,10 +25,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,10 +43,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -51,6 +54,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,10 +67,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
@@ -74,7 +79,6 @@ import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
-import dev.skay1994.callblocker.domain.RulePatternCodec
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
@@ -96,6 +100,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
+    var menuExpanded by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -124,7 +129,38 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(title = { Text(stringResource(R.string.app_name)) })
+            CenterAlignedTopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = stringResource(R.string.more_actions),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.import_rules)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    importLauncher.launch(IMPORT_MIME_TYPES)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.export_rules)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    exportLauncher.launch(EXPORT_FILE_NAME)
+                                },
+                            )
+                        }
+                    }
+                },
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
@@ -185,39 +221,9 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                         RuleCard(
                             rule = rule,
                             onEnabledChange = { enabled -> viewModel.onRuleEnabledChange(rule.id, enabled) },
-                            onRemove = { viewModel.onRuleRemove(rule.id) },
                             onEdit = { viewModel.openEditSheet(rule.id) },
                         )
                     }
-                }
-
-                item(key = "transfer") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(R.string.import_rules))
-                        }
-                        OutlinedButton(
-                            onClick = { exportLauncher.launch(EXPORT_FILE_NAME) },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(stringResource(R.string.export_rules))
-                        }
-                    }
-                }
-
-                item(key = "help") {
-                    Text(
-                        text = stringResource(R.string.help_wildcard),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
                 }
             }
         }
@@ -234,13 +240,15 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                 input = uiState.draftInput,
                 description = uiState.draftDescription,
                 action = uiState.draftAction,
+                telemarketingModelAvailable = uiState.telemarketingModelAvailable,
+                internationalModelAvailable = uiState.internationalModelAvailable,
                 onKindChange = viewModel::onDraftKindChange,
                 onInputChange = viewModel::onDraftInputChange,
                 onDescriptionChange = viewModel::onDraftDescriptionChange,
                 onActionChange = viewModel::onDraftActionChange,
                 onSubmit = viewModel::submitDraft,
-                telemarketingModelAvailable = uiState.telemarketingModelAvailable,
-                internationalModelAvailable = uiState.internationalModelAvailable,
+                onCancel = viewModel::dismissSheet,
+                onDelete = viewModel::deleteEditingRule,
                 onTelemarketingModel = viewModel::addTelemarketingModel,
                 onInternationalModel = viewModel::addInternationalModel,
             )
@@ -284,7 +292,6 @@ private fun ProtectionCard(
 private fun RuleCard(
     rule: FilterRule,
     onEnabledChange: (Boolean) -> Unit,
-    onRemove: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val actionLabel = stringResource(
@@ -293,26 +300,14 @@ private fun RuleCard(
     val supportingTemplate = stringResource(R.string.rule_action_and_description)
     val origin = RulePresentation.origin(rule.sourceId)
 
-    val overline = when (rule.kind) {
-        RuleKind.DDD -> stringResource(
-            R.string.rule_kind_ddd,
-            RulePatternCodec.toInput(rule.pattern, RuleKind.DDD),
-        )
-        RuleKind.PREFIX -> stringResource(
-            R.string.rule_kind_prefix,
-            RulePatternCodec.toInput(rule.pattern, RuleKind.PREFIX),
-        )
-        RuleKind.INTERNATIONAL, RuleKind.PATTERN -> null
-    }
-
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
         ListItem(
-            modifier = Modifier.clickable(onClick = onEdit),
-            overlineContent = overline?.let { text -> { Text(text) } },
+            modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
+            overlineContent = { Text(stringResource(ruleTypeLabel(rule.kind))) },
             headlineContent = {
                 Text(
                     if (rule.kind == RuleKind.INTERNATIONAL) {
-                        stringResource(R.string.rule_kind_international)
+                        stringResource(R.string.rule_international_title)
                     } else {
                         rule.pattern
                     },
@@ -324,12 +319,16 @@ private fun RuleCard(
                         text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     if (origin != null) {
                         Text(
                             text = stringResource(R.string.rule_source_label, origin),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -337,12 +336,10 @@ private fun RuleCard(
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(checked = rule.enabled, onCheckedChange = onEnabledChange)
-                    IconButton(onClick = onRemove) {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.remove_rule),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                    )
                 }
             },
         )
@@ -365,18 +362,25 @@ private fun RuleSheet(
     input: String,
     description: String,
     action: FilterAction,
+    telemarketingModelAvailable: Boolean,
+    internationalModelAvailable: Boolean,
     onKindChange: (RuleKind) -> Unit,
     onInputChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
     onActionChange: (FilterAction) -> Unit,
     onSubmit: () -> Unit,
-    telemarketingModelAvailable: Boolean,
-    internationalModelAvailable: Boolean,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
     onTelemarketingModel: () -> Unit,
     onInternationalModel: () -> Unit,
 ) {
-    val isValid = RuleDraftParser.isValid(kind, input)
+    val isValid = if (isEditing) {
+        RuleDraftParser.isValidSingle(kind, input)
+    } else {
+        RuleDraftParser.isValid(kind, input)
+    }
     var expanded by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -393,21 +397,24 @@ private fun RuleSheet(
             style = MaterialTheme.typography.titleLarge,
         )
 
-        if (!isEditing) {
+        val showModels = !isEditing && (telemarketingModelAvailable || internationalModelAvailable)
+        if (showModels) {
             Text(
                 text = stringResource(R.string.models_title),
                 style = MaterialTheme.typography.titleSmall,
             )
-            RuleModelItem(
-                title = stringResource(R.string.default_rule_description),
-                available = telemarketingModelAvailable,
-                onClick = onTelemarketingModel,
-            )
-            RuleModelItem(
-                title = stringResource(R.string.model_international_title),
-                available = internationalModelAvailable,
-                onClick = onInternationalModel,
-            )
+            if (telemarketingModelAvailable) {
+                RuleModelItem(
+                    title = stringResource(R.string.default_rule_description),
+                    onClick = onTelemarketingModel,
+                )
+            }
+            if (internationalModelAvailable) {
+                RuleModelItem(
+                    title = stringResource(R.string.model_international_title),
+                    onClick = onInternationalModel,
+                )
+            }
             HorizontalDivider()
             Text(
                 text = stringResource(R.string.section_create_from_scratch),
@@ -415,55 +422,51 @@ private fun RuleSheet(
             )
         }
 
-        if (isEditing) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.builder_kind_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = typeLabel(kind, input),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        } else {
-            ExposedDropdownMenuBox(
-                expanded = expanded,
-                onExpandedChange = { open -> expanded = open },
+        ExposedDropdownMenuBox(
+            expanded = expanded && !isEditing,
+            onExpandedChange = { open -> if (!isEditing) expanded = open },
+        ) {
+            OutlinedTextField(
+                value = kindOptionLabel(kind),
+                onValueChange = {},
+                readOnly = true,
+                enabled = !isEditing,
+                singleLine = true,
+                label = { Text(stringResource(R.string.builder_kind_label)) },
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded && !isEditing)
+                },
+                modifier = Modifier
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .fillMaxWidth(),
+            )
+            ExposedDropdownMenu(
+                expanded = expanded && !isEditing,
+                onDismissRequest = { expanded = false },
             ) {
-                OutlinedTextField(
-                    value = kindOptionLabel(kind),
-                    onValueChange = {},
-                    readOnly = true,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.builder_kind_label)) },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth(),
-                )
-                ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false },
-                ) {
-                    RULE_KIND_OPTIONS.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(kindOptionLabel(option)) },
-                            onClick = {
-                                onKindChange(option)
-                                expanded = false
-                            },
-                        )
-                    }
+                RULE_KIND_OPTIONS.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(kindOptionLabel(option)) },
+                        onClick = {
+                            onKindChange(option)
+                            expanded = false
+                        },
+                    )
                 }
             }
         }
+
+        Text(
+            text = stringResource(kindHelp(kind)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         when (kind) {
             RuleKind.DDD -> BuilderTextField(
                 value = input,
                 onValueChange = onInputChange,
+                label = stringResource(R.string.field_ddd),
                 placeholder = stringResource(R.string.builder_ddd_placeholder),
                 keyboardType = KeyboardType.Ascii,
                 isValid = isValid,
@@ -472,6 +475,7 @@ private fun RuleSheet(
             RuleKind.PREFIX -> BuilderTextField(
                 value = input,
                 onValueChange = onInputChange,
+                label = stringResource(R.string.field_prefix),
                 placeholder = stringResource(R.string.builder_prefix_placeholder),
                 keyboardType = KeyboardType.Number,
                 isValid = isValid,
@@ -480,16 +484,13 @@ private fun RuleSheet(
             RuleKind.PATTERN -> BuilderTextField(
                 value = input,
                 onValueChange = onInputChange,
+                label = stringResource(R.string.field_number),
                 placeholder = stringResource(R.string.builder_pattern_placeholder),
                 keyboardType = KeyboardType.Ascii,
                 isValid = isValid,
                 onSubmit = onSubmit,
             )
-            RuleKind.INTERNATIONAL -> Text(
-                text = stringResource(R.string.builder_international_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            RuleKind.INTERNATIONAL -> Unit
         }
 
         OutlinedTextField(
@@ -525,41 +526,64 @@ private fun RuleSheet(
             )
         }
 
-        Button(
-            onClick = onSubmit,
-            enabled = isValid,
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(if (isEditing) R.string.action_save else R.string.add_rule))
+            if (isEditing) {
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onCancel) {
+                Text(stringResource(R.string.action_cancel))
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = onSubmit, enabled = isValid) {
+                Text(stringResource(if (isEditing) R.string.action_save else R.string.add_rule))
+            }
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(stringResource(R.string.delete_rule_title)) },
+            text = { Text(stringResource(R.string.delete_rule_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 
 @Composable
 private fun RuleModelItem(
     title: String,
-    available: Boolean,
     onClick: () -> Unit,
 ) {
     ListItem(
-        modifier = Modifier.clickable(enabled = available, role = Role.Button, onClick = onClick),
-        colors = if (available) {
-            ListItemDefaults.colors()
-        } else {
-            ListItemDefaults.colors(
-                headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        },
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
         headlineContent = { Text(title) },
         supportingContent = { Text(stringResource(R.string.model_create_support)) },
         trailingContent = {
             Text(
-                text = stringResource(
-                    if (available) R.string.model_restore else R.string.model_exists,
-                ),
+                text = stringResource(R.string.model_restore),
                 style = MaterialTheme.typography.labelLarge,
             )
         },
@@ -570,6 +594,7 @@ private fun RuleModelItem(
 private fun BuilderTextField(
     value: String,
     onValueChange: (String) -> Unit,
+    label: String,
     placeholder: String,
     keyboardType: KeyboardType,
     isValid: Boolean,
@@ -578,7 +603,9 @@ private fun BuilderTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        label = { Text(label) },
         placeholder = { Text(placeholder) },
+        supportingText = { Text(stringResource(R.string.help_wildcard)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType,
@@ -599,10 +626,18 @@ private fun kindOptionLabel(kind: RuleKind): String = stringResource(
     },
 )
 
-@Composable
-private fun typeLabel(kind: RuleKind, input: String): String = when (kind) {
-    RuleKind.DDD -> stringResource(R.string.rule_kind_ddd, input)
-    RuleKind.PREFIX -> stringResource(R.string.rule_kind_prefix, input)
-    RuleKind.INTERNATIONAL -> stringResource(R.string.rule_kind_international)
-    RuleKind.PATTERN -> stringResource(R.string.builder_kind_pattern)
+@StringRes
+private fun kindHelp(kind: RuleKind): Int = when (kind) {
+    RuleKind.DDD -> R.string.builder_help_ddd
+    RuleKind.PREFIX -> R.string.builder_help_prefix
+    RuleKind.INTERNATIONAL -> R.string.builder_help_international
+    RuleKind.PATTERN -> R.string.builder_help_pattern
+}
+
+@StringRes
+private fun ruleTypeLabel(kind: RuleKind): Int = when (kind) {
+    RuleKind.DDD -> R.string.rule_type_ddd
+    RuleKind.PREFIX -> R.string.rule_type_prefix
+    RuleKind.INTERNATIONAL -> R.string.rule_type_international
+    RuleKind.PATTERN -> R.string.rule_type_pattern
 }

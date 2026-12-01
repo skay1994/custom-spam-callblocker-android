@@ -381,6 +381,15 @@ class DefaultRuleRepositoryTest {
     }
 
     @Test
+    fun `imported canonical pattern is not prefixed again`() = runBlocking {
+        val repository = repository()
+
+        repository.importJson("""[{"id":"a","pattern":"5555123*","action":"BLOCK"}]""")
+
+        assertEquals(listOf("5555123*"), repository.state.first().rules.map { it.pattern })
+    }
+
+    @Test
     fun `import from a newer version is refused without touching the rules`() = runBlocking {
         val repository = repository()
 

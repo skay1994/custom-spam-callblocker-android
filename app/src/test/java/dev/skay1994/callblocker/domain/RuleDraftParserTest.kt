@@ -46,6 +46,14 @@ class RuleDraftParserTest {
     }
 
     @Test
+    fun `single contract refuses multiple patterns`() {
+        assertNull(RuleDraftParser.parseSingle(RuleKind.DDD, "11, 21"))
+        assertEquals("5511*", RuleDraftParser.parseSingle(RuleKind.DDD, "11"))
+        assertFalse(RuleDraftParser.isValidSingle(RuleKind.DDD, "11, 21"))
+        assertTrue(RuleDraftParser.isValidSingle(RuleKind.DDD, "11"))
+    }
+
+    @Test
     fun `international needs no input`() {
         assertEquals(listOf(""), RuleDraftParser.parse(RuleKind.INTERNATIONAL, ""))
         assertTrue(RuleDraftParser.isValid(RuleKind.INTERNATIONAL, "qualquer coisa"))

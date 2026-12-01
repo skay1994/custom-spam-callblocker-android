@@ -7,6 +7,7 @@ object PhoneNumberNormalizer {
     private const val INTERNATIONAL_DIALING_PREFIX = "00"
     private const val BRAZILIAN_INTERNATIONAL_PREFIX = "0055"
     private const val TRUNK_PREFIX = "0"
+    private const val TEL_SCHEME = "tel:"
     private const val BRAZILIAN_WITH_COUNTRY_CODE_MIN_LENGTH = 12
     private const val BRAZILIAN_WITH_COUNTRY_CODE_MAX_LENGTH = 13
     private const val NATIONAL_MIN_LENGTH = 10
@@ -43,10 +44,14 @@ object PhoneNumberNormalizer {
         }
     }
 
-    /** Ignora esquema de URI (ex.: "tel:") antes de decidir pelo prefixo. */
+    /** Remove só um esquema conhecido no início; ":" no meio dos dígitos não é esquema. */
     private fun significantStart(raw: String): String {
         val trimmed = raw.trim()
-        return if (trimmed.contains(':')) trimmed.substringAfter(':').trimStart() else trimmed
+        return if (trimmed.startsWith(TEL_SCHEME, ignoreCase = true)) {
+            trimmed.substring(TEL_SCHEME.length).trimStart()
+        } else {
+            trimmed
+        }
     }
 
     private fun brazilian(national: String): NormalizedNumber {

@@ -62,6 +62,10 @@ class CallFilterViewModel(
     private val message = MutableStateFlow<UiMessage?>(null)
     private var lastMessageId = 0L
 
+    private val telemarketingKey =
+        RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
+    private val internationalKey = RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
+
     private val ruleState: StateFlow<RuleStoreState> = repository.state
         .onEach { loaded.value = true }
         .stateIn(
@@ -89,10 +93,10 @@ class CallFilterViewModel(
             draftAction = draft.action,
             scrollToEndSignal = scrollSignal,
             telemarketingModelAvailable = state.rules.none { rule ->
-                RuleKey.of(rule) == RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
+                RuleKey.of(rule) == telemarketingKey
             },
             internationalModelAvailable = state.rules.none { rule ->
-                RuleKey.of(rule) == RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
+                RuleKey.of(rule) == internationalKey
             },
             message = currentMessage,
         )
@@ -122,7 +126,7 @@ class CallFilterViewModel(
             visible = true,
             editingId = rule.id,
             kind = rule.kind,
-            input = RulePatternCodec.toInput(rule.pattern, rule.kind),
+            input = RulePatternCodec.toNational(rule.pattern, rule.kind),
             description = rule.description.orEmpty(),
             action = rule.action,
         )
@@ -150,18 +154,14 @@ class CallFilterViewModel(
     }
 
     fun addTelemarketingModel() {
-        val exists = ruleState.value.rules.any { rule ->
-            RuleKey.of(rule) == RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
-        }
+        val exists = ruleState.value.rules.any { rule -> RuleKey.of(rule) == telemarketingKey }
         if (exists) return
 
         createRules(listOf(defaultRules.telemarketing(UUID.randomUUID().toString())))
     }
 
     fun addInternationalModel() {
-        val exists = ruleState.value.rules.any { rule ->
-            RuleKey.of(rule) == RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
-        }
+        val exists = ruleState.value.rules.any { rule -> RuleKey.of(rule) == internationalKey }
         if (exists) return
 
         createRules(listOf(defaultRules.international(UUID.randomUUID().toString())))
@@ -174,7 +174,7 @@ class CallFilterViewModel(
         val editingId = draft.editingId
 
         if (editingId != null) {
-            val pattern = RuleDraftParser.parseSingle(draft.kind, draft.input)
+            val pattern = patterns.singleOrNull()
             if (pattern == null) {
                 postText(R.string.snackbar_single_pattern_edit)
                 return
@@ -217,6 +217,18 @@ class CallFilterViewModel(
                 } else {
                     postText(R.string.snackbar_duplicate_rule)
                 }
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
+            }
+        }
+    }
+
+    fun deleteEditingRule() {
+        val ruleId = sheet.value.editingId ?: return
+        coroutineScope.launch {
+            runCatching { repository.remove(ruleId) }.onSuccess {
+                sheet.value = SheetDraft()
+                postText(R.string.snackbar_rule_deleted)
             }.onFailure {
                 postText(R.string.snackbar_save_failed)
             }

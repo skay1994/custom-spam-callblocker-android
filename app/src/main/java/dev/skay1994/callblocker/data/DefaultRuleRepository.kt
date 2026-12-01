@@ -140,7 +140,7 @@ class DefaultRuleRepository(
     }
 
     private fun canonicalize(rule: FilterRule): FilterRule? {
-        val pattern = RulePatternCodec.fromStoredPattern(rule.pattern, rule.kind) ?: return null
+        val pattern = RulePatternCodec.fromStored(rule.pattern, rule.kind) ?: return null
         return rule.copy(
             id = UUID.randomUUID().toString(),
             pattern = pattern,
@@ -149,7 +149,7 @@ class DefaultRuleRepository(
     }
 
     private fun FilterRule.canonicalized(): FilterRule {
-        val pattern = RulePatternCodec.fromStoredPattern(pattern, kind) ?: return this
+        val pattern = RulePatternCodec.fromStored(pattern, kind) ?: return this
         return if (pattern == this.pattern) this else copy(pattern = pattern)
     }
 

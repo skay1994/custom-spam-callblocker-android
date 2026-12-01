@@ -25,7 +25,7 @@ object PlainTextRuleParser {
             when {
                 candidate.isEmpty() || candidate.startsWith(COMMENT_PREFIX) -> Unit
                 else -> {
-                    val pattern = RulePatternCodec.toCanonical(candidate, RuleKind.PATTERN)
+                    val pattern = RulePatternCodec.fromNational(candidate, RuleKind.PATTERN)
                     if (pattern == null) {
                         ignoredLines++
                     } else {

@@ -120,7 +120,7 @@ class PhoneNumberNormalizerTest {
     }
 
     @Test
-    fun `tel scheme is ignored when deciding the prefix`() {
+    fun `tel scheme is removed only from the start`() {
         val foreign = normalize("tel:+14155550100")
         assertFalse(foreign.isBrazilian)
         assertEquals("14155550100", foreign.e164Digits)
@@ -128,6 +128,11 @@ class PhoneNumberNormalizerTest {
         val brazilian = normalize("tel:+55 31 98333-4444")
         assertTrue(brazilian.isBrazilian)
         assertEquals("5531983334444", brazilian.e164Digits)
+
+        val withColon = normalize("tel:0800:123")
+        assertTrue(withColon.isBrazilian)
+        assertEquals("550800123", withColon.e164Digits)
+        assertEquals(normalize("0800:123").e164Digits, withColon.e164Digits)
     }
 
     @Test

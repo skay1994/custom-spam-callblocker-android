@@ -19,7 +19,7 @@ data class RuleKey(
             } else {
                 RuleKey(
                     kind = null,
-                    pattern = RulePatternCodec.fromStoredPattern(pattern, kind) ?: pattern,
+                    pattern = RulePatternCodec.fromStored(pattern, kind) ?: pattern,
                     action = action,
                 )
             }

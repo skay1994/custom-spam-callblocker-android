@@ -41,6 +41,7 @@ class CallFilterViewModelTest {
         var importedJson: String? = null
         var addedRules: List<FilterRule>? = null
         var updatedRule: FilterRule? = null
+        var removedId: String? = null
         var importResult: JsonImportResult = JsonImportResult.Imported(1, 0, 0)
         var addResult: RuleAddResult = RuleAddResult(added = 1, duplicates = 0)
         var updateResult: RuleUpdateResult = RuleUpdateResult.Updated
@@ -66,6 +67,7 @@ class CallFilterViewModelTest {
 
         override suspend fun remove(ruleId: String) {
             failure?.let { throw it }
+            removedId = ruleId
         }
 
         override suspend fun setEnabled(ruleId: String, enabled: Boolean) {
@@ -286,6 +288,62 @@ class CallFilterViewModelTest {
         viewModel.addTelemarketingModel()
 
         assertEquals("550303*", repository.addedRules?.single()?.pattern)
+    }
+
+    @Test
+    fun `editing a canonical pattern round trips without duplicating`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(
+                rules = listOf(
+                    FilterRule(
+                        id = "custom",
+                        pattern = "553198333*",
+                        action = FilterAction.BLOCK,
+                        kind = RuleKind.PATTERN,
+                    ),
+                ),
+                protectionEnabled = true,
+            ),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.openEditSheet("custom")
+        assertEquals("3198333*", viewModel.uiState.value.draftInput)
+
+        viewModel.submitDraft()
+
+        assertEquals("553198333*", repository.updatedRule?.pattern)
+        assertEquals("custom", repository.updatedRule?.id)
+    }
+
+    @Test
+    fun `ddd fifty five typed in the sheet receives the country code`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.openCreateSheet()
+        viewModel.onDraftKindChange(RuleKind.PATTERN)
+        viewModel.onDraftInputChange("5591234*")
+        viewModel.submitDraft()
+
+        assertEquals("555591234*", repository.addedRules?.single()?.pattern)
+    }
+
+    @Test
+    fun `deleting from the edit sheet removes the rule`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+        val prefix = defaults(repository).single { rule -> rule.kind == RuleKind.PREFIX }
+
+        viewModel.openEditSheet(prefix.id)
+        viewModel.deleteEditingRule()
+
+        assertEquals(prefix.id, repository.removedId)
+        assertFalse(viewModel.uiState.value.sheetVisible)
+        assertEquals(
+            R.string.snackbar_rule_deleted,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test

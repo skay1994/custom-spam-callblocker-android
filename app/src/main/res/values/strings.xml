@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bloqueio Pessoal</string>
+    <string name="more_actions">Mais opções</string>
 
     <string name="protection_active">Proteção ativa</string>
     <string name="protection_paused">Proteção pausada</string>
@@ -23,27 +24,31 @@
     <string name="action_allow_chip">Permite</string>
     <string name="action_block">Bloquear</string>
     <string name="action_allow">Permitir</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Excluir</string>
 
     <string name="new_rule_title">Novo filtro</string>
     <string name="edit_rule_title">Editar filtro</string>
     <string name="add_rule">Adicionar</string>
     <string name="action_save">Salvar</string>
+
     <string name="builder_kind_label">Tipo</string>
     <string name="builder_kind_ddd">DDD inteiro</string>
     <string name="builder_kind_prefix">Prefixo inicial</string>
     <string name="builder_kind_international">Internacional</string>
     <string name="builder_kind_pattern">Personalizado</string>
+    <string name="builder_help_ddd">Filtra o DDD inteiro.</string>
+    <string name="builder_help_prefix">Filtra números que começam com esses dígitos.</string>
+    <string name="builder_help_international">Chamadas de fora do Brasil.</string>
+    <string name="builder_help_pattern">Padrão livre de dígitos, com * no fim.</string>
+
+    <string name="field_ddd">DDD</string>
+    <string name="field_prefix">Prefixo</string>
+    <string name="field_number">Número</string>
     <string name="builder_ddd_placeholder">Ex.: 11, 21</string>
     <string name="builder_prefix_placeholder">Ex.: 0303</string>
     <string name="builder_pattern_placeholder">Ex.: 3198333*</string>
-    <string name="builder_international_hint">Chamadas de fora do Brasil</string>
-
-    <string name="models_title">Modelos</string>
-    <string name="model_create_support">Recriar filtro padrão</string>
-    <string name="model_exists">já existe</string>
-    <string name="model_restore">Recriar</string>
-    <string name="model_international_title">Chamadas internacionais</string>
-    <string name="section_create_from_scratch">Criar do zero</string>
+    <string name="help_wildcard">O filtro é salvo como 55 + número. * vale por qualquer quantidade de dígitos.</string>
 
     <string name="draft_description_label">Descrição</string>
     <string name="draft_description_placeholder">Opcional</string>
@@ -51,16 +56,21 @@
 
     <string name="import_rules">Importar</string>
     <string name="export_rules">Exportar</string>
-    <string name="remove_rule">Remover filtro</string>
 
-    <string name="rule_kind_ddd">DDD %1$s</string>
-    <string name="rule_kind_prefix">Prefixo %1$s</string>
-    <string name="rule_kind_international">Internacional</string>
+    <string name="rule_type_ddd">DDD</string>
+    <string name="rule_type_prefix">Prefixo</string>
+    <string name="rule_type_international">Internacional</string>
+    <string name="rule_type_pattern">Personalizado</string>
+    <string name="rule_international_title">Chamadas de fora do Brasil</string>
     <string name="rule_action_and_description">%1$s • %2$s</string>
     <string name="rule_source_label">Origem: %1$s</string>
     <string name="default_rule_description">Telemarketing (prefixo 0303)</string>
 
-    <string name="help_wildcard">Os filtros usam 55 (Brasil) + número. * vale por qualquer quantidade de dígitos. Ex.: 553198333* bloqueia 553198333-0000 a 553198333-9999.</string>
+    <string name="models_title">Modelos</string>
+    <string name="model_create_support">Recriar filtro padrão</string>
+    <string name="model_restore">Recriar</string>
+    <string name="model_international_title">Chamadas internacionais</string>
+    <string name="section_create_from_scratch">Criar do zero</string>
 
     <string name="snackbar_export_done">Filtros exportados</string>
     <string name="snackbar_export_failed">Não foi possível exportar</string>
@@ -72,6 +82,7 @@
     <string name="snackbar_save_failed">Não foi possível salvar a alteração</string>
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
     <string name="snackbar_rule_updated">Filtro atualizado</string>
+    <string name="snackbar_rule_deleted">Filtro excluído</string>
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>
     <string name="snackbar_text_import">Filtros adicionados: %1$d. Linhas ignoradas: %2$d. Duplicados: %3$d.</string>
@@ -84,4 +95,7 @@
         <item quantity="one">%d filtro adicionado</item>
         <item quantity="other">%d filtros adicionados</item>
     </plurals>
+
+    <string name="delete_rule_title">Excluir filtro?</string>
+    <string name="delete_rule_message">O filtro será removido da lista.</string>
 </resources>
