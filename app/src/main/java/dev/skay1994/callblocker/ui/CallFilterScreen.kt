@@ -75,6 +75,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -125,6 +126,22 @@ private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 @Composable
 private fun flatListItemColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = Color.Transparent)
+
+@Composable
+private fun baseSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+)
+
+@Composable
+private fun pausedRuleSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    checkedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    uncheckedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+)
 
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -634,6 +651,7 @@ private fun SettingsScreen(
                 trailingContent = {
                     Switch(
                         checked = uiState.notifyBlockedCalls,
+                        colors = baseSwitchColors(),
                         onCheckedChange = { enabled ->
                             onNotifyBlockedCallsChange(enabled)
                             if (enabled &&
@@ -669,6 +687,7 @@ private fun SettingsScreen(
                         checked = uiState.useSystemColor,
                         onCheckedChange = onUseSystemColorChange,
                         enabled = uiState.systemColorAvailable,
+                        colors = baseSwitchColors(),
                     )
                 },
             )
@@ -865,7 +884,11 @@ private fun ProtectionCard(
             }
         },
         trailingContent = {
-            Switch(checked = protectionEnabled, onCheckedChange = onProtectionChange)
+            Switch(
+                checked = protectionEnabled,
+                onCheckedChange = onProtectionChange,
+                colors = baseSwitchColors(),
+            )
         },
     )
 }
@@ -882,55 +905,64 @@ private fun RuleCard(
     )
     val supportingTemplate = stringResource(R.string.rule_action_and_description)
     val origin = RulePresentation.origin(rule.sourceId)
+    val labelColor = if (protectionEnabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    }
+    val supportColor = if (protectionEnabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    }
 
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
         colors = flatListItemColors(),
-        overlineContent = { Text(stringResource(ruleTypeLabel(rule.kind))) },
-            headlineContent = {
+        overlineContent = {
+            Text(
+                text = stringResource(ruleTypeLabel(rule.kind)),
+                color = supportColor,
+            )
+        },
+        headlineContent = {
+            Text(
+                text = if (rule.kind == RuleKind.INTERNATIONAL) {
+                    stringResource(R.string.rule_international_title)
+                } else {
+                    rule.pattern
+                },
+                color = labelColor,
+            )
+        },
+        supportingContent = {
+            Column {
                 Text(
-                    if (rule.kind == RuleKind.INTERNATIONAL) {
-                        stringResource(R.string.rule_international_title)
-                    } else {
-                        rule.pattern
-                    },
+                    text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = supportColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
-            },
-            supportingContent = {
-                Column {
+                if (origin != null) {
                     Text(
-                        text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
+                        text = stringResource(R.string.rule_source_label, origin),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = supportColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (origin != null) {
-                        Text(
-                            text = stringResource(R.string.rule_source_label, origin),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
-            },
-            trailingContent = {
-                Switch(
-                    checked = rule.enabled,
-                    onCheckedChange = onEnabledChange,
-                    colors = if (protectionEnabled) {
-                        SwitchDefaults.colors()
-                    } else {
-                        SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            checkedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        )
-                    },
-                )
-            },
-        )
+            }
+        },
+        trailingContent = {
+            Switch(
+                checked = rule.enabled,
+                onCheckedChange = onEnabledChange,
+                colors = if (protectionEnabled) baseSwitchColors() else pausedRuleSwitchColors(),
+            )
+        },
+    )
 }
 
 @Composable
