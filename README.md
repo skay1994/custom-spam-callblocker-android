@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 282 testes JVM |
+| Testes | JUnit 4 — 287 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -88,6 +88,19 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 | Bloqueios | Configurações |
 |:---:|:---:|
 | ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
+
+### Modo escuro
+
+O app segue o tema claro/escuro do sistema — as superfícies neutras acompanham e a cor de destaque
+escolhida continua valendo (azul nas capturas abaixo).
+
+| Início | Novo filtro | Editar filtro |
+|:---:|:---:|:---:|
+| ![Início no modo escuro](docs/screenshots/01-inicio-escuro.png) | ![Novo filtro no modo escuro](docs/screenshots/02-novo-filtro-escuro.png) | ![Editar filtro no modo escuro](docs/screenshots/03-editar-filtro-escuro.png) |
+
+| Bloqueios | Configurações |
+|:---:|:---:|
+| ![Bloqueios no modo escuro](docs/screenshots/04-bloqueios-escuro.png) | ![Configurações no modo escuro, com a cor de destaque azul](docs/screenshots/05-configuracoes-escuro.png) |
 
 O menu lateral (hambúrguer na barra superior) alterna entre:
 
@@ -190,7 +203,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 282 testes
+./gradlew testDebugUnitTest    # 287 testes
 ./gradlew lintDebug
 ```
 
