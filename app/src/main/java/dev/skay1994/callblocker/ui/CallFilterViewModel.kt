@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.DefaultFilters
+import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.JsonImportResult
@@ -21,6 +22,7 @@ import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
+import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
 import dev.skay1994.callblocker.domain.stripBom
@@ -39,7 +41,7 @@ import kotlinx.coroutines.launch
 class CallFilterViewModel(
     private val repository: RuleRepository,
     private val documents: DocumentIO,
-    private val prefixDescription: String,
+    private val defaultRules: DefaultRules,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -87,10 +89,10 @@ class CallFilterViewModel(
             draftAction = draft.action,
             scrollToEndSignal = scrollSignal,
             telemarketingModelAvailable = state.rules.none { rule ->
-                rule.pattern == DefaultFilters.TELEMARKETING_PATTERN && rule.action == FilterAction.BLOCK
+                RuleKey.of(rule) == RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
             },
             internationalModelAvailable = state.rules.none { rule ->
-                rule.kind == RuleKind.INTERNATIONAL && rule.action == FilterAction.BLOCK
+                RuleKey.of(rule) == RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
             },
             message = currentMessage,
         )
@@ -149,39 +151,20 @@ class CallFilterViewModel(
 
     fun addTelemarketingModel() {
         val exists = ruleState.value.rules.any { rule ->
-            rule.pattern == DefaultFilters.TELEMARKETING_PATTERN && rule.action == FilterAction.BLOCK
+            RuleKey.of(rule) == RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
         }
         if (exists) return
 
-        createRules(
-            listOf(
-                FilterRule(
-                    id = UUID.randomUUID().toString(),
-                    pattern = DefaultFilters.TELEMARKETING_PATTERN,
-                    action = FilterAction.BLOCK,
-                    kind = RuleKind.PREFIX,
-                    description = FilterRule.normalizeDescription(prefixDescription),
-                ),
-            ),
-        )
+        createRules(listOf(defaultRules.telemarketing(UUID.randomUUID().toString())))
     }
 
     fun addInternationalModel() {
         val exists = ruleState.value.rules.any { rule ->
-            rule.kind == RuleKind.INTERNATIONAL && rule.action == FilterAction.BLOCK
+            RuleKey.of(rule) == RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
         }
         if (exists) return
 
-        createRules(
-            listOf(
-                FilterRule(
-                    id = UUID.randomUUID().toString(),
-                    pattern = "",
-                    action = FilterAction.BLOCK,
-                    kind = RuleKind.INTERNATIONAL,
-                ),
-            ),
-        )
+        createRules(listOf(defaultRules.international(UUID.randomUUID().toString())))
     }
 
     fun submitDraft() {
@@ -191,9 +174,15 @@ class CallFilterViewModel(
         val editingId = draft.editingId
 
         if (editingId != null) {
+            val pattern = RuleDraftParser.parseSingle(draft.kind, draft.input)
+            if (pattern == null) {
+                postText(R.string.snackbar_single_pattern_edit)
+                return
+            }
+
             val original = ruleState.value.rules.firstOrNull { it.id == editingId } ?: return
             val updated = original.copy(
-                pattern = patterns.first(),
+                pattern = pattern,
                 action = draft.action,
                 description = description,
             )
@@ -370,9 +359,9 @@ class CallFilterViewModel(
         fun factory(
             repository: RuleRepository,
             documents: DocumentIO,
-            prefixDescription: String,
+            defaultRules: DefaultRules,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { CallFilterViewModel(repository, documents, prefixDescription) }
+            initializer { CallFilterViewModel(repository, documents, defaultRules) }
         }
     }
 }

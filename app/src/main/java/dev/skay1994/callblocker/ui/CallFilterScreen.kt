@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,6 +38,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -286,6 +287,12 @@ private fun RuleCard(
     onRemove: () -> Unit,
     onEdit: () -> Unit,
 ) {
+    val actionLabel = stringResource(
+        if (rule.action == FilterAction.BLOCK) R.string.action_block_chip else R.string.action_allow_chip,
+    )
+    val supportingTemplate = stringResource(R.string.rule_action_and_description)
+    val origin = RulePresentation.origin(rule.sourceId)
+
     val overline = when (rule.kind) {
         RuleKind.DDD -> stringResource(
             R.string.rule_kind_ddd,
@@ -312,17 +319,20 @@ private fun RuleCard(
                 )
             },
             supportingContent = {
-                Text(
-                    text = rule.description ?: stringResource(
-                        if (rule.action == FilterAction.BLOCK) {
-                            R.string.action_block_chip
-                        } else {
-                            R.string.action_allow_chip
-                        },
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column {
+                    Text(
+                        text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (origin != null) {
+                        Text(
+                            text = stringResource(R.string.rule_source_label, origin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -534,7 +544,15 @@ private fun RuleModelItem(
     onClick: () -> Unit,
 ) {
     ListItem(
-        modifier = Modifier.clickable(enabled = available, onClick = onClick),
+        modifier = Modifier.clickable(enabled = available, role = Role.Button, onClick = onClick),
+        colors = if (available) {
+            ListItemDefaults.colors()
+        } else {
+            ListItemDefaults.colors(
+                headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                supportingColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
         headlineContent = { Text(title) },
         supportingContent = { Text(stringResource(R.string.model_create_support)) },
         trailingContent = {

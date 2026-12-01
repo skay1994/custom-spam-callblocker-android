@@ -17,14 +17,14 @@ object PhoneNumberNormalizer {
         val digits = raw.filter { char -> char in '0'..'9' }
         if (digits.isEmpty()) return NormalizedNumber(e164Digits = null, isBrazilian = false)
 
-        val trimmed = raw.trimStart()
+        val start = significantStart(raw)
         return when {
-            trimmed.startsWith(PLUS_PREFIX) -> if (digits.startsWith(COUNTRY_CODE)) {
+            start.startsWith(PLUS_PREFIX) -> if (digits.startsWith(COUNTRY_CODE)) {
                 brazilian(digits.removePrefix(COUNTRY_CODE))
             } else {
                 foreign(digits)
             }
-            trimmed.startsWith(INTERNATIONAL_DIALING_PREFIX) -> if (digits.startsWith(BRAZILIAN_INTERNATIONAL_PREFIX)) {
+            start.startsWith(INTERNATIONAL_DIALING_PREFIX) -> if (digits.startsWith(BRAZILIAN_INTERNATIONAL_PREFIX)) {
                 brazilian(digits.removePrefix(BRAZILIAN_INTERNATIONAL_PREFIX))
             } else {
                 foreign(digits)
@@ -41,6 +41,12 @@ object PhoneNumberNormalizer {
                 }
             }
         }
+    }
+
+    /** Ignora esquema de URI (ex.: "tel:") antes de decidir pelo prefixo. */
+    private fun significantStart(raw: String): String {
+        val trimmed = raw.trim()
+        return if (trimmed.contains(':')) trimmed.substringAfter(':').trimStart() else trimmed
     }
 
     private fun brazilian(national: String): NormalizedNumber {

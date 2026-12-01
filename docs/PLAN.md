@@ -62,6 +62,14 @@
 - `pattern`: sempre canônico, `55` + número nacional + dígitos/`*`; `*` casa com zero ou
   mais dígitos e o padrão é ancorado no número inteiro. DDD vira `5511*`, prefixo vira
   `550303*` e o personalizado `3198333*` vira `553198333*`.
+- Padrões que já começam com `55` são mantidos quando o corpo não começa com um DDD
+  válido (`550303*`, `550800*`), quando tem só o DDD (`5511*`) ou quando tem 6+
+  dígitos depois do `55`. Corpo curto com DDD válido é lido como número nacional do DDD
+  55 e recebe o prefixo: `5591234*` vira `555591234*`, enquanto `5555912345678*`,
+  `553198333*` e `550303*` ficam como estão. É a única ambiguidade entre o código do
+  país e o DDD 55.
+- Filtros gravados por versões anteriores são canonicalizados na leitura, preservando id,
+  kind, ação e descrição: `0303*` vira `550303*` e `11*` vira `5511*`.
 - `kind`: `PATTERN`, `DDD`, `PREFIX` ou `INTERNATIONAL` (internacional não tem padrão).
   JSON antigo sem `kind` é lido como `PATTERN`.
 - `action`: `BLOCK` ou `ALLOW`.

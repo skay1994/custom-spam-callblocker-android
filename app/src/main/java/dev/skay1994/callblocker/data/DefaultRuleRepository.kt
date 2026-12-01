@@ -1,8 +1,7 @@
 package dev.skay1994.callblocker.data
 
-import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
-import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RulePatternCodec
 import java.time.Instant
 import java.util.UUID
@@ -12,13 +11,13 @@ import kotlinx.coroutines.flow.map
 
 class DefaultRuleRepository(
     private val storage: RuleStorage,
-    private val prefixDescription: String?,
+    private val defaultRules: DefaultRules,
 ) : RuleRepository {
 
     override val state: Flow<RuleStoreState> = storage.stored.map { stored ->
         val backup = stored.backup ?: defaultBackup()
         RuleStoreState(
-            rules = backup.filters,
+            rules = backup.filters.map { rule -> rule.canonicalized() },
             protectionEnabled = backup.protectionEnabled,
             storageCorrupted = stored.corrupted,
         )
@@ -32,12 +31,12 @@ class DefaultRuleRepository(
         var result = RuleAddResult(added = 0, duplicates = 0)
         storage.edit { current ->
             val base = current ?: defaultBackup()
-            val known = base.filters.map { it.dedupeKey }.toMutableSet()
+            val known = base.filters.map { rule -> RuleKey.of(rule) }.toMutableSet()
             val accepted = mutableListOf<FilterRule>()
             var duplicates = 0
 
             rules.forEach { rule ->
-                if (known.add(rule.dedupeKey)) accepted += rule else duplicates++
+                if (known.add(RuleKey.of(rule))) accepted += rule else duplicates++
             }
 
             result = RuleAddResult(added = accepted.size, duplicates = duplicates)
@@ -56,7 +55,7 @@ class DefaultRuleRepository(
             }
 
             val duplicated = base.filters.any { other ->
-                other.id != rule.id && other.dedupeKey == rule.dedupeKey
+                other.id != rule.id && RuleKey.of(other) == RuleKey.of(rule)
             }
             if (duplicated) {
                 result = RuleUpdateResult.Duplicate
@@ -122,7 +121,7 @@ class DefaultRuleRepository(
 
         val imported = document.filters.mapNotNull { rule -> canonicalize(rule) }
         val discardedRules = document.filters.size - imported.size
-        val uniqueRules = imported.distinctBy { rule -> rule.dedupeKey }
+        val uniqueRules = imported.distinctBy { rule -> RuleKey.of(rule) }
         val duplicateRules = imported.size - uniqueRules.size
         if (uniqueRules.isEmpty()) return JsonImportResult.Invalid
 
@@ -149,19 +148,11 @@ class DefaultRuleRepository(
         )
     }
 
+    private fun FilterRule.canonicalized(): FilterRule {
+        val pattern = RulePatternCodec.fromStoredPattern(pattern, kind) ?: return this
+        return if (pattern == this.pattern) this else copy(pattern = pattern)
+    }
+
     private fun defaultBackup(): FilterBackup =
-        FilterBackup(protectionEnabled = true, filters = DefaultFilters.create(prefixDescription))
-
-    private val FilterRule.dedupeKey: RuleKey
-        get() = if (kind == RuleKind.INTERNATIONAL) {
-            RuleKey(kind = RuleKind.INTERNATIONAL, pattern = "", action = action)
-        } else {
-            RuleKey(kind = null, pattern = pattern, action = action)
-        }
-
-    private data class RuleKey(
-        val kind: RuleKind?,
-        val pattern: String,
-        val action: FilterAction,
-    )
+        FilterBackup(protectionEnabled = true, filters = defaultRules.create())
 }

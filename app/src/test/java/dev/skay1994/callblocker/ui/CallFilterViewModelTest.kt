@@ -2,7 +2,7 @@ package dev.skay1994.callblocker.ui
 
 import android.net.Uri
 import dev.skay1994.callblocker.R
-import dev.skay1994.callblocker.data.DefaultFilters
+import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.JsonImportResult
@@ -29,7 +29,7 @@ class CallFilterViewModelTest {
 
     private class FakeRuleRepository(
         initialState: RuleStoreState = RuleStoreState(
-            rules = DefaultFilters.create("Telemarketing (prefixo 0303)"),
+            rules = DefaultRules(DEFAULT_DESCRIPTION).create(),
             protectionEnabled = true,
         ),
     ) : RuleRepository {
@@ -99,12 +99,17 @@ class CallFilterViewModelTest {
     private fun viewModel(
         repository: RuleRepository = FakeRuleRepository(),
         documents: DocumentIO = FakeDocumentIO(),
+        defaultRules: DefaultRules = DefaultRules(DEFAULT_DESCRIPTION),
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
-        prefixDescription = "Telemarketing (prefixo 0303)",
+        defaultRules = defaultRules,
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
+
+    private companion object {
+        const val DEFAULT_DESCRIPTION = "Telemarketing (prefixo 0303)"
+    }
 
     private fun telemarketingRule() = FilterRule(
         id = "prefix",
@@ -281,6 +286,51 @@ class CallFilterViewModelTest {
         viewModel.addTelemarketingModel()
 
         assertEquals("550303*", repository.addedRules?.single()?.pattern)
+    }
+
+    @Test
+    fun `editing with several ddds is refused`() {
+        val defaultRules = DefaultRules(DEFAULT_DESCRIPTION)
+        val repository = FakeRuleRepository(
+            RuleStoreState(
+                rules = defaultRules.create() + FilterRule(
+                    id = "ddd-11",
+                    pattern = "5511*",
+                    action = FilterAction.BLOCK,
+                    kind = RuleKind.DDD,
+                ),
+                protectionEnabled = true,
+            ),
+        )
+        val viewModel = viewModel(repository, defaultRules = defaultRules)
+
+        viewModel.openEditSheet("ddd-11")
+        viewModel.onDraftInputChange("11, 21")
+        viewModel.submitDraft()
+
+        assertNull(repository.updatedRule)
+        assertTrue(viewModel.uiState.value.sheetVisible)
+        assertEquals(
+            R.string.snackbar_single_pattern_edit,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `telemarketing model and default share the same description`() {
+        val defaultRules = DefaultRules(DEFAULT_DESCRIPTION)
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(defaultRules.international("international")), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository, defaultRules = defaultRules)
+
+        viewModel.openCreateSheet()
+        viewModel.addTelemarketingModel()
+
+        assertEquals(
+            defaultRules.telemarketing("any").description,
+            repository.addedRules?.single()?.description,
+        )
     }
 
     @Test
@@ -532,7 +582,11 @@ class CallFilterViewModelTest {
     @Test
     fun `corrupted storage raises a warning message`() {
         val repository = FakeRuleRepository(
-            RuleStoreState(rules = DefaultFilters.create(null), protectionEnabled = true, storageCorrupted = true),
+            RuleStoreState(
+                rules = DefaultRules(DEFAULT_DESCRIPTION).create(),
+                protectionEnabled = true,
+                storageCorrupted = true,
+            ),
         )
 
         val viewModel = viewModel(repository)

@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.skay1994.callblocker.data.ContentResolverDocumentIO
 import dev.skay1994.callblocker.data.DataStoreRuleStorage
 import dev.skay1994.callblocker.data.DefaultRuleRepository
+import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.ui.CallFilterRoute
@@ -16,10 +17,13 @@ import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
 
 class MainActivity : ComponentActivity() {
 
+    private val defaultRules: DefaultRules by lazy {
+        DefaultRules(getString(R.string.default_rule_description))
+    }
     private val repository: RuleRepository by lazy {
         DefaultRuleRepository(
             storage = DataStoreRuleStorage(applicationContext),
-            prefixDescription = getString(R.string.default_rule_description),
+            defaultRules = defaultRules,
         )
     }
     private val documents: DocumentIO by lazy {
@@ -35,7 +39,7 @@ class MainActivity : ComponentActivity() {
                     factory = CallFilterViewModel.factory(
                         repository = repository,
                         documents = documents,
-                        prefixDescription = getString(R.string.default_rule_description),
+                        defaultRules = defaultRules,
                     ),
                 )
                 CallFilterRoute(viewModel)

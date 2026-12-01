@@ -64,4 +64,15 @@ class WildcardPatternTest {
         assertSame(first, second)
         assertNull(PatternCache.of("31a"))
     }
+
+    @Test
+    fun `pattern cache holds more than one thousand patterns`() {
+        val patterns = (1..2000).map { index -> "55" + index.toString().padStart(8, '0') + "*" }
+
+        patterns.forEach { pattern -> assertNotNull(PatternCache.of(pattern)) }
+
+        val first = PatternCache.of(patterns.first())
+        assertNotNull(first)
+        assertSame(first, PatternCache.of(patterns.first()))
+    }
 }

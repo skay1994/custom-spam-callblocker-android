@@ -32,7 +32,7 @@ class DefaultRuleRepositoryTest {
     private val defaultDescription = "Telemarketing (prefixo 0303)"
 
     private fun repository(storage: RuleStorage = FakeRuleStorage()): DefaultRuleRepository =
-        DefaultRuleRepository(storage, defaultDescription)
+        DefaultRuleRepository(storage, DefaultRules(defaultDescription))
 
     private fun rule(
         pattern: String,
@@ -67,6 +67,93 @@ class DefaultRuleRepositoryTest {
         val international = state.rules.single { rule -> rule.kind == RuleKind.INTERNATIONAL }
         assertEquals("", international.pattern)
         assertNull(international.description)
+    }
+
+    @Test
+    fun `stored legacy patterns are canonicalized on read without losing fields`() = runBlocking {
+        val storage = FakeRuleStorage(
+            StoredRules(
+                backup = FilterBackup(
+                    protectionEnabled = false,
+                    filters = listOf(
+                        FilterRule(
+                            id = "legacy-prefix",
+                            pattern = "0303*",
+                            action = FilterAction.BLOCK,
+                            kind = RuleKind.PREFIX,
+                            description = "Telemarketing",
+                        ),
+                        FilterRule(
+                            id = "legacy-ddd",
+                            pattern = "11*",
+                            action = FilterAction.ALLOW,
+                            kind = RuleKind.DDD,
+                        ),
+                        FilterRule(
+                            id = "legacy-pattern",
+                            pattern = "3198333*",
+                            action = FilterAction.BLOCK,
+                            kind = RuleKind.PATTERN,
+                            description = "Trabalho",
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val repository = repository(storage)
+
+        val first = repository.state.first()
+
+        assertEquals(listOf("550303*", "5511*", "553198333*"), first.rules.map { rule -> rule.pattern })
+        assertEquals(
+            listOf("legacy-prefix", "legacy-ddd", "legacy-pattern"),
+            first.rules.map { rule -> rule.id },
+        )
+        assertEquals(
+            listOf(RuleKind.PREFIX, RuleKind.DDD, RuleKind.PATTERN),
+            first.rules.map { rule -> rule.kind },
+        )
+        assertEquals(
+            listOf(FilterAction.BLOCK, FilterAction.ALLOW, FilterAction.BLOCK),
+            first.rules.map { rule -> rule.action },
+        )
+        assertEquals(listOf("Telemarketing", null, "Trabalho"), first.rules.map { rule -> rule.description })
+        assertFalse(first.protectionEnabled)
+
+        val second = repository.state.first()
+        assertEquals(first.rules.map { rule -> rule.pattern }, second.rules.map { rule -> rule.pattern })
+    }
+
+    @Test
+    fun `legacy and canonical patterns share the same dedupe key`() = runBlocking {
+        val storage = FakeRuleStorage(
+            StoredRules(
+                backup = FilterBackup(
+                    protectionEnabled = true,
+                    filters = listOf(
+                        FilterRule(
+                            id = "legacy",
+                            pattern = "0303*",
+                            action = FilterAction.BLOCK,
+                            kind = RuleKind.PREFIX,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val repository = repository(storage)
+
+        val result = repository.add(
+            FilterRule(
+                id = "new",
+                pattern = "550303*",
+                action = FilterAction.BLOCK,
+                kind = RuleKind.PREFIX,
+            ),
+        )
+
+        assertEquals(RuleAddResult(added = 0, duplicates = 1), result)
+        assertEquals(1, repository.state.first().rules.size)
     }
 
     @Test

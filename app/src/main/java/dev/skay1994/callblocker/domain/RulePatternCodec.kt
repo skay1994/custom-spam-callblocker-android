@@ -3,9 +3,13 @@ package dev.skay1994.callblocker.domain
 /**
  * Converte a entrada do usuário no padrão canônico armazenado: 55 + número nacional + "*".
  *
- * Padrões personalizados que já começam com 55 são tratados como canônicos. A regra
- * literal de "12+ dígitos" do brief duplicaria o prefixo em padrões canônicos curtos
- * como 553198333* ao reeditar, então a detecção usa o próprio prefixo de armazenamento.
+ * Um padrão que já começa com 55 é mantido quando:
+ * - o corpo depois do 55 não começa com um DDD válido (ex.: 550303*, 550800*), ou
+ * - o corpo tem no máximo 2 dígitos (55 + DDD), ou
+ * - o corpo tem ao menos 6 dígitos (55 + DDD + número/prefixo).
+ *
+ * Corpo de 3 a 5 dígitos começando com DDD válido é lido como padrão nacional do DDD 55
+ * (ex.: 5591234* vira 555591234*), que é o único caso ambíguo que precisa do prefixo.
  */
 object RulePatternCodec {
 
@@ -15,6 +19,7 @@ object RulePatternCodec {
     private const val DDD_LENGTH = 2
     private const val MIN_PREFIX_LENGTH = 2
     private const val PREFIX_WITH_COUNTRY_CODE_LENGTH = 12
+    private const val MIN_CANONICAL_BODY_LENGTH = 6
 
     fun toCanonical(input: String, kind: RuleKind): String? {
         val trimmed = input.trim()
@@ -57,6 +62,16 @@ object RulePatternCodec {
 
     private fun patternCanonical(input: String): String? {
         if (!WildcardPattern.isValid(input)) return null
-        return if (input.startsWith(COUNTRY_CODE)) input else COUNTRY_CODE + input
+        if (!input.startsWith(COUNTRY_CODE)) return COUNTRY_CODE + input
+
+        val body = input.removeSuffix(WILDCARD).removePrefix(COUNTRY_CODE)
+        val bodyStartsWithDdd = body.length >= DDD_LENGTH && BrazilianDdds.isValid(body.take(DDD_LENGTH))
+
+        return when {
+            !bodyStartsWithDdd -> input
+            body.length <= DDD_LENGTH -> input
+            body.length >= MIN_CANONICAL_BODY_LENGTH -> input
+            else -> COUNTRY_CODE + input
+        }
     }
 }

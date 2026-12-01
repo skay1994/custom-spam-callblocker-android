@@ -11,6 +11,9 @@ object RuleDraftParser {
         else -> RulePatternCodec.toCanonical(input, kind)?.let(::listOf)
     }
 
+    /** Contrato da edição: só aceita uma regra por vez. */
+    fun parseSingle(kind: RuleKind, input: String): String? = parse(kind, input)?.singleOrNull()
+
     fun isValid(kind: RuleKind, input: String): Boolean = parse(kind, input) != null
 
     private fun parseDdds(input: String): List<String>? {

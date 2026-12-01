@@ -37,6 +37,15 @@ class RulePatternCodecTest {
     }
 
     @Test
+    fun `ddd fifty five never swallows canonical patterns`() {
+        assertEquals("555591234*", RulePatternCodec.toCanonical("5591234*", RuleKind.PATTERN))
+        assertEquals("5555912345678*", RulePatternCodec.toCanonical("5555912345678*", RuleKind.PATTERN))
+        assertEquals("553198333*", RulePatternCodec.toCanonical("553198333*", RuleKind.PATTERN))
+        assertEquals("550303*", RulePatternCodec.toCanonical("550303*", RuleKind.PATTERN))
+        assertEquals("5511*", RulePatternCodec.toCanonical("5511*", RuleKind.PATTERN))
+    }
+
+    @Test
     fun `international has no pattern`() {
         assertEquals("", RulePatternCodec.toCanonical("", RuleKind.INTERNATIONAL))
         assertEquals("", RulePatternCodec.toCanonical("qualquer coisa", RuleKind.INTERNATIONAL))

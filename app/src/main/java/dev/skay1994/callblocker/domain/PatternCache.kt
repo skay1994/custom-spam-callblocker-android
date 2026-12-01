@@ -4,7 +4,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 object PatternCache {
 
-    private const val MAX_ENTRIES = 1024
+    private const val MAX_ENTRIES = 8192
 
     private val cache = ConcurrentHashMap<String, WildcardPattern>()
 
