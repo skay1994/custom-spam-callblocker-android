@@ -16,7 +16,7 @@ enum class BackupKind { ALL, SETTINGS, LOG }
 
 @Serializable
 data class BackupSettings(
-    val filters: List<FilterRule> = emptyList(),
+    val filters: List<FilterRule>? = null,
     val protectionEnabled: Boolean? = null,
     val notifyBlockedCalls: Boolean? = null,
     val useSystemColor: Boolean? = null,
@@ -58,17 +58,6 @@ fun BackupKind.fileName(): String = when (this) {
     BackupKind.LOG -> "bloqueio-registro.json"
 }
 
-/** Importa somente a seção de filtros de um documento (v1 ou v2), sem tocar no registro. */
-suspend fun RuleRepository.importJson(json: String): FilterImportResult =
-    when (val result = BackupCodec.decode(json)) {
-        BackupDecodeResult.Invalid -> FilterImportResult.Invalid
-        BackupDecodeResult.UnsupportedVersion -> FilterImportResult.UnsupportedVersion
-        is BackupDecodeResult.Success -> {
-            val settings = result.backup.settings ?: return FilterImportResult.Invalid
-            importFilters(settings.filters, settings.protectionEnabled)
-        }
-    }
-
 object BackupCodec {
 
     private const val OBJECT_PREFIX = '{'
@@ -100,12 +89,14 @@ object BackupCodec {
             json.decodeFromJsonElement<BackupEnvelope>(element)
         }.getOrNull() ?: return BackupDecodeResult.Invalid
 
-        val consistent = when (envelope.kind) {
-            BackupKind.SETTINGS -> envelope.settings != null
-            BackupKind.LOG -> envelope.blockLog != null
-            BackupKind.ALL -> envelope.settings != null && envelope.blockLog != null
+        val settings = envelope.settings
+        val hasSections = settings != null && settings.filters != null
+        val sectionsMatchKind = when (envelope.kind) {
+            BackupKind.SETTINGS -> hasSections && envelope.blockLog == null
+            BackupKind.LOG -> settings == null && envelope.blockLog != null
+            BackupKind.ALL -> hasSections && envelope.blockLog != null
         }
-        if (!consistent) return BackupDecodeResult.Invalid
+        if (!sectionsMatchKind) return BackupDecodeResult.Invalid
 
         return BackupDecodeResult.Success(
             DecodedBackup(

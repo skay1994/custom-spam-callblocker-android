@@ -28,7 +28,9 @@
     <string name="settings_notify_blocked">O sistema está bloqueando as notificações deste app.</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
-    <string name="settings_accents_title">Cor de destaque</string>
+    <string name="settings_accent_row">Cor de destaque: %1$s</string>
+    <string name="accent_state_expanded">Expandido</string>
+    <string name="accent_state_collapsed">Recolhido</string>
     <string name="accent_blue">Azul</string>
     <string name="accent_teal">Teal</string>
     <string name="accent_green">Verde</string>

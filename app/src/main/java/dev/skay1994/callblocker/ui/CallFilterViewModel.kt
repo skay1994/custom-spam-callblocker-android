@@ -43,7 +43,9 @@ import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +57,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class CallFilterViewModel(
     private val repository: RuleRepository,
@@ -66,6 +69,7 @@ class CallFilterViewModel(
     private val dynamicColorAvailable: Boolean,
     private val permitDescription: String,
     scope: CoroutineScope? = null,
+    private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     private data class SheetDraft(
@@ -130,11 +134,19 @@ class CallFilterViewModel(
 
     private data class Overlay(
         val exportSheetVisible: Boolean = false,
-        val pendingImport: DecodedBackup? = null,
+        val pendingImport: ImportPreview? = null,
     )
 
     private val overlay: Flow<Overlay> = combine(exportSheetVisible, pendingImport) { visible, backup ->
-        Overlay(exportSheetVisible = visible, pendingImport = backup)
+        Overlay(
+            exportSheetVisible = visible,
+            pendingImport = backup?.let { decoded ->
+                ImportPreview(
+                    hasSettings = decoded.settings != null,
+                    hasLog = decoded.blockLog != null,
+                )
+            },
+        )
     }
 
     private val settingsState: StateFlow<AppSettings> = settingsRepository.settings
@@ -207,7 +219,7 @@ class CallFilterViewModel(
                 RuleKey.of(rule) == internationalKey
             },
             exportSheetVisible = currentOverlay.exportSheetVisible,
-            pendingImportKind = currentOverlay.pendingImport?.kind,
+            pendingImport = currentOverlay.pendingImport,
             message = currentMessage,
         )
     }.stateIn(
@@ -470,7 +482,9 @@ class CallFilterViewModel(
         }
     }
 
-    suspend fun exportDocument(kind: BackupKind): String = BackupCodec.encode(buildEnvelope(kind))
+    suspend fun exportDocument(kind: BackupKind): String = withContext(backgroundDispatcher) {
+        BackupCodec.encode(buildEnvelope(kind))
+    }
 
     fun importFrom(uri: Uri) {
         coroutineScope.launch {
@@ -501,8 +515,9 @@ class CallFilterViewModel(
     }
 
     private suspend fun buildEnvelope(kind: BackupKind): BackupEnvelope {
-        val rules = ruleState.value
-        val settings = settingsState.value
+        // Antes da primeira coleta valem os valores iniciais vazios: espera o estado real.
+        val rules = repository.state.first()
+        val settings = settingsRepository.settings.first()
 
         val settingsSection = if (kind == BackupKind.LOG) {
             null
@@ -557,8 +572,8 @@ class CallFilterViewModel(
         return trimmed.startsWith(OBJECT_PREFIX) || trimmed.startsWith(ARRAY_PREFIX)
     }
 
-    private fun importJsonDocument(content: String) {
-        when (val result = BackupCodec.decode(content)) {
+    private suspend fun importJsonDocument(content: String) {
+        when (val result = withContext(backgroundDispatcher) { BackupCodec.decode(content) }) {
             BackupDecodeResult.Invalid -> postText(R.string.snackbar_invalid_file)
             BackupDecodeResult.UnsupportedVersion -> postText(R.string.snackbar_unsupported_version)
             is BackupDecodeResult.Success -> {
@@ -577,12 +592,13 @@ class CallFilterViewModel(
         val settings = backup.settings
         if (settings != null) {
             val result = runCatching {
-                repository.importFilters(settings.filters, settings.protectionEnabled)
+                withContext(backgroundDispatcher) {
+                    repository.importFilters(settings.filters.orEmpty(), settings.protectionEnabled)
+                }
             }.getOrNull()
             val failure = when (result) {
                 null -> R.string.snackbar_save_failed
                 FilterImportResult.Invalid -> R.string.snackbar_invalid_file
-                FilterImportResult.UnsupportedVersion -> R.string.snackbar_unsupported_version
                 FilterImportResult.TooManyRules -> R.string.snackbar_too_many_rules
                 is FilterImportResult.Imported -> null
             }
@@ -616,7 +632,7 @@ class CallFilterViewModel(
         }
 
         backup.blockLog?.let { entries ->
-            val kept = entries.takeLast(BlockLogCodec.MAX_ENTRIES)
+            val kept = entries.sortedBy { entry -> entry.blockedAt }.takeLast(BlockLogCodec.MAX_ENTRIES)
             if (runCatching { blockLog.replace(kept) }.isFailure) {
                 postText(R.string.snackbar_save_failed)
                 return

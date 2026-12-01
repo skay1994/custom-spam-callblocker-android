@@ -34,6 +34,13 @@ class DefaultRuleRepositoryTest {
     private fun repository(storage: RuleStorage = FakeRuleStorage()): DefaultRuleRepository =
         DefaultRuleRepository(storage, DefaultRules(defaultDescription))
 
+    private suspend fun DefaultRuleRepository.importDocument(json: String): FilterImportResult {
+        val decoded = BackupCodec.decode(json)
+        if (decoded !is BackupDecodeResult.Success) return FilterImportResult.Invalid
+        val settings = decoded.backup.settings ?: return FilterImportResult.Invalid
+        return importFilters(settings.filters.orEmpty(), settings.protectionEnabled)
+    }
+
     private fun rule(
         pattern: String,
         action: FilterAction = FilterAction.BLOCK,
@@ -362,7 +369,7 @@ class DefaultRuleRepositoryTest {
     fun `import canonicalizes patterns and regenerates the rule ids`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """
             [
               {"id": "same", "pattern": "3198333*", "action": "BLOCK"},
@@ -384,20 +391,20 @@ class DefaultRuleRepositoryTest {
     fun `imported canonical pattern is not prefixed again`() = runBlocking {
         val repository = repository()
 
-        repository.importJson("""[{"id":"a","pattern":"5555123*","action":"BLOCK"}]""")
+        repository.importDocument("""[{"id":"a","pattern":"5555123*","action":"BLOCK"}]""")
 
         assertEquals(listOf("5555123*"), repository.state.first().rules.map { it.pattern })
     }
 
     @Test
-    fun `import from a newer version is refused without touching the rules`() = runBlocking {
+    fun `import from a newer version is refused by the codec without touching the rules`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = BackupCodec.decode(
             """{"version":99,"filters":[{"id":"a","pattern":"5511*","action":"BLOCK"}]}""",
         )
 
-        assertEquals(FilterImportResult.UnsupportedVersion, result)
+        assertEquals(BackupDecodeResult.UnsupportedVersion, result)
         assertEquals(2, repository.state.first().rules.size)
     }
 
@@ -408,7 +415,7 @@ class DefaultRuleRepositoryTest {
             """{"id":"$index","pattern":"5511*","action":"BLOCK"}"""
         }
 
-        val result = repository.importJson("""{"version":1,"filters":[$filters]}""")
+        val result = repository.importDocument("""{"version":1,"filters":[$filters]}""")
 
         assertEquals(FilterImportResult.TooManyRules, result)
         assertEquals(2, repository.state.first().rules.size)
@@ -419,7 +426,7 @@ class DefaultRuleRepositoryTest {
         val repository = repository()
         repository.setProtectionEnabled(false)
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """[{"id":"a","pattern":"5511*","action":"BLOCK"}]""",
         )
 
@@ -434,7 +441,7 @@ class DefaultRuleRepositoryTest {
         val repository = repository()
         repository.setProtectionEnabled(false)
 
-        repository.importJson(
+        repository.importDocument(
             """{"version":1,"protectionEnabled":true,"filters":[{"id":"a","pattern":"5511*","action":"BLOCK"}]}""",
         )
 
@@ -445,7 +452,7 @@ class DefaultRuleRepositoryTest {
     fun `import counts discarded rules and duplicates after canonicalization`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """
             {
               "version": 1,
@@ -467,7 +474,7 @@ class DefaultRuleRepositoryTest {
     fun `import accepts the international kind without a pattern`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """
             [
               {"id": "i1", "pattern": "", "action": "BLOCK", "kind": "INTERNATIONAL"},
@@ -489,7 +496,7 @@ class DefaultRuleRepositoryTest {
     fun `import without any valid rule keeps the current filters`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """{"version":1,"filters":[{"id":"3","pattern":"abc","action":"BLOCK"}]}""",
         )
 
@@ -501,7 +508,7 @@ class DefaultRuleRepositoryTest {
     fun `import normalizes a blank description to null`() = runBlocking {
         val repository = repository()
 
-        repository.importJson(
+        repository.importDocument(
             """[{"id":"a","pattern":"5511*","action":"BLOCK","description":"   "}]""",
         )
 
@@ -512,7 +519,7 @@ class DefaultRuleRepositoryTest {
     fun `import accepts a v2 settings envelope and keeps its filters`() = runBlocking {
         val repository = repository()
 
-        val result = repository.importJson(
+        val result = repository.importDocument(
             """
             {
               "version": 2,

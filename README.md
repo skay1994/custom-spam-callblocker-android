@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 250 testes JVM |
+| Testes | JUnit 4 — 256 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -135,8 +135,10 @@ O arquivo v2 tem `version`, `kind` (`ALL`, `SETTINGS` ou `LOG`) e só as seçõe
 (`settings` e/ou `blockLog`); seções ausentes são `null`. A importação pede confirmação e
 substitui **apenas** o que o arquivo traz — importar "só configuração" não mexe no registro, e
 vice-versa. JSON v1 (filtros na raiz) continua sendo lido como configuração sem preferências;
-versões acima de 2, arquivos malformados e arquivos com a seção do `kind` faltando são recusados
-sem alterar nada. O registro importado guarda os 50 bloqueios mais recentes.
+versões acima de 2, arquivos malformados e arquivos cujas seções não batem com o `kind` (nem
+faltando, nem sobrando) são recusados sem alterar nada. `SETTINGS` sem a chave `filters` também é
+recusado; `filters: []` explícito limpa os filtros. O registro importado é ordenado por horário e
+guarda os 50 bloqueios mais recentes.
 
 ## Filtros que já vêm no app
 
@@ -169,7 +171,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 250 testes
+./gradlew testDebugUnitTest    # 256 testes
 ./gradlew lintDebug
 ```
 

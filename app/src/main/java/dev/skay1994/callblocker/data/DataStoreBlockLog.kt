@@ -43,9 +43,7 @@ class DataStoreBlockLog(context: Context) : BlockLog {
 
     override suspend fun replace(entries: List<BlockLogEntry>) {
         dataStore.edit { preferences ->
-            preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(
-                entries.takeLast(BlockLogCodec.MAX_ENTRIES),
-            )
+            preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(entries)
         }
     }
 
