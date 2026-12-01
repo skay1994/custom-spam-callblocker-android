@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 277 testes JVM |
+| Testes | JUnit 4 — 282 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -77,6 +77,17 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - Não filtra chamadas com identificador oculto/restrito: o Android não as entrega ao serviço.
 
 ## Telas
+
+As imagens são geradas na JVM pelo `ScreenshotTest` (Roborazzi + Robolectric), sem aparelho, e
+ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests '*ScreenshotTest'`.
+
+| Início | Novo filtro | Editar filtro |
+|:---:|:---:|:---:|
+| ![Início com filtros Permitir e Bloquear, proteção ativa](docs/screenshots/01-inicio.png) | ![Modal Novo filtro com a seção Modelos](docs/screenshots/02-novo-filtro.png) | ![Modal Editar filtro com o tipo somente leitura](docs/screenshots/03-editar-filtro.png) |
+
+| Bloqueios | Configurações |
+|:---:|:---:|
+| ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
 
 O menu lateral (hambúrguer na barra superior) alterna entre:
 
@@ -179,7 +190,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 277 testes
+./gradlew testDebugUnitTest    # 282 testes
 ./gradlew lintDebug
 ```
 
