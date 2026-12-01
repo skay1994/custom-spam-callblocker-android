@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -74,6 +75,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -97,6 +99,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -275,6 +278,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 Screen.BLOCKS -> BlockLogScreen(
                     blocks = uiState.recentBlocks,
                     rules = uiState.rules,
+                    protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
                     onClear = viewModel::clearBlockLog,
@@ -406,6 +410,7 @@ private fun HomeScreen(
                 else -> items(displayedRules, key = { rule -> rule.id }) { rule ->
                     RuleCard(
                         rule = rule,
+                        protectionEnabled = uiState.protectionEnabled,
                         onEnabledChange = { enabled -> onRuleEnabledChange(rule.id, enabled) },
                         onEdit = { onEditRule(rule.id) },
                     )
@@ -419,6 +424,7 @@ private fun HomeScreen(
 private fun BlockLogScreen(
     blocks: List<BlockLogEntry>,
     rules: List<FilterRule>,
+    protectionEnabled: Boolean,
     innerPadding: PaddingValues,
     onAllowNumber: (BlockLogEntry) -> Unit,
     onClear: () -> Unit,
@@ -435,17 +441,38 @@ private fun BlockLogScreen(
     ) {
         if (latest.isEmpty()) {
             item(key = "block-log-empty") {
-                ListItem(
-                    colors = flatListItemColors(),
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.Default.Notifications,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    headlineContent = { Text(stringResource(R.string.block_log_empty)) },
-                )
+                Column(
+                    modifier = Modifier
+                        .fillParentMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.block_log_empty_title),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(
+                            if (protectionEnabled) {
+                                R.string.block_log_empty
+                            } else {
+                                R.string.block_log_empty_paused
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         } else {
             item(key = "block-log-header") {
@@ -846,6 +873,7 @@ private fun ProtectionCard(
 @Composable
 private fun RuleCard(
     rule: FilterRule,
+    protectionEnabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     onEdit: () -> Unit,
 ) {
@@ -889,7 +917,18 @@ private fun RuleCard(
                 }
             },
             trailingContent = {
-                Switch(checked = rule.enabled, onCheckedChange = onEnabledChange)
+                Switch(
+                    checked = rule.enabled,
+                    onCheckedChange = onEnabledChange,
+                    colors = if (protectionEnabled) {
+                        SwitchDefaults.colors()
+                    } else {
+                        SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            checkedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                    },
+                )
             },
         )
 }
