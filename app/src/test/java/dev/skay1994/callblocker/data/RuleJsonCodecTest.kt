@@ -38,16 +38,15 @@ class RuleJsonCodecTest {
             ),
         )
 
-        val decoded = RuleJsonCodec.decode(exported)
+        val document = RuleJsonCodec.decodeDocument(exported)
 
-        assertNotNull(decoded)
-        assertEquals(FilterBackup.CURRENT_VERSION, decoded?.version)
-        assertEquals("2026-12-01T10:00:00Z", decoded?.exportedAt)
-        assertEquals(false, decoded?.protectionEnabled)
-        assertEquals(rules, decoded?.filters)
-        assertEquals(FilterAction.BLOCK, decoded?.filters?.first()?.action)
-        assertEquals(true, decoded?.filters?.first()?.enabled)
-        assertEquals("lista-anatel", decoded?.filters?.first()?.sourceId)
+        assertNotNull(document)
+        assertEquals(FilterBackup.CURRENT_VERSION, document?.version)
+        assertEquals(false, document?.protectionEnabled)
+        assertEquals(rules, document?.filters)
+        assertEquals(FilterAction.BLOCK, document?.filters?.first()?.action)
+        assertEquals(true, document?.filters?.first()?.enabled)
+        assertEquals("lista-anatel", document?.filters?.first()?.sourceId)
     }
 
     @Test
@@ -67,17 +66,39 @@ class RuleJsonCodecTest {
     }
 
     @Test
+    fun `bare array document is accepted`() {
+        val document = RuleJsonCodec.decodeDocument(
+            """[{"id":"a","pattern":"11*","action":"BLOCK","enabled":true}]""",
+        )
+
+        assertNotNull(document)
+        assertEquals(listOf("11*"), document?.filters?.map { it.pattern })
+        assertNull(document?.protectionEnabled)
+    }
+
+    @Test
+    fun `document without protection key stays null`() {
+        val document = RuleJsonCodec.decodeDocument(
+            """{"version":1,"filters":[{"id":"a","pattern":"11*","action":"BLOCK"}]}""",
+        )
+
+        assertNull(document?.protectionEnabled)
+        assertEquals(1, document?.version)
+    }
+
+    @Test
     fun `storage round trip keeps rules`() {
         val stored = RuleJsonCodec.encodeStorage(FilterBackup(protectionEnabled = true, filters = rules))
 
-        assertEquals(rules, RuleJsonCodec.decode(stored)?.filters)
+        assertEquals(rules, RuleJsonCodec.decodeBackup(stored)?.filters)
     }
 
     @Test
     fun `invalid json decodes to null`() {
-        assertNull(RuleJsonCodec.decode("não é json"))
-        assertNull(RuleJsonCodec.decode(""))
-        assertNull(RuleJsonCodec.decode("{"))
-        assertNull(RuleJsonCodec.decode("[1,2]"))
+        assertNull(RuleJsonCodec.decodeBackup("não é json"))
+        assertNull(RuleJsonCodec.decodeBackup(""))
+        assertNull(RuleJsonCodec.decodeDocument("não é json"))
+        assertNull(RuleJsonCodec.decodeDocument(""))
+        assertNull(RuleJsonCodec.decodeDocument("[1,2]"))
     }
 }

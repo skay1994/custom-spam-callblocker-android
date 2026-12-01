@@ -7,10 +7,12 @@ class WildcardPattern private constructor(private val regex: Regex) {
     companion object {
 
         private const val MIN_LENGTH = 2
+        private const val WILDCARD = '*'
         private const val ANY_DIGITS = "[0-9]*"
+        private const val ANY_PATTERN = "*"
 
         fun isValid(pattern: String): Boolean =
-            pattern.length >= MIN_LENGTH && isWellFormed(pattern)
+            isWellFormed(pattern) && (pattern == ANY_PATTERN || pattern.length >= MIN_LENGTH)
 
         fun of(pattern: String): WildcardPattern? =
             if (isWellFormed(pattern)) WildcardPattern(compile(pattern)) else null
@@ -22,7 +24,7 @@ class WildcardPattern private constructor(private val regex: Regex) {
             val expression = buildString(pattern.length + 2) {
                 append('^')
                 pattern.forEach { char ->
-                    if (char == '*') append(ANY_DIGITS) else append(char)
+                    if (char == WILDCARD) append(ANY_DIGITS) else append(char)
                 }
                 append('$')
             }

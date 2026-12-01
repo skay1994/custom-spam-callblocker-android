@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.domain
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,8 +53,9 @@ class WildcardPatternTest {
     @Test
     fun `valid patterns are accepted`() {
         assertTrue(WildcardPattern.isValid("30"))
-        assertFalse(WildcardPattern.isValid("*"))
+        assertTrue(WildcardPattern.isValid("*"))
         assertTrue(WildcardPattern.isValid("0303*"))
+        assertTrue(WildcardPattern.isValid("**"))
         assertNotNull(WildcardPattern.of("0303*"))
         assertNotNull(WildcardPattern.of("*"))
     }
@@ -61,5 +63,15 @@ class WildcardPatternTest {
     @Test
     fun `number without candidates never matches`() {
         assertFalse(WildcardPattern.of("*")?.matches(NormalizedNumber(emptyList())) ?: true)
+    }
+
+    @Test
+    fun `pattern cache reuses compiled regexes`() {
+        val first = PatternCache.of("3198333*")
+        val second = PatternCache.of("3198333*")
+
+        assertNotNull(first)
+        assertSame(first, second)
+        assertNull(PatternCache.of("31a"))
     }
 }

@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.ui
 
+import android.net.Uri
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
@@ -8,46 +9,73 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.DocumentContent
+import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.JsonImportResult
 import dev.skay1994.callblocker.data.PlainTextRuleParser
 import dev.skay1994.callblocker.data.RuleRepository
+import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.WildcardPattern
 import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class CallFilterViewModel(private val repository: RuleRepository) : ViewModel() {
+class CallFilterViewModel(
+    private val repository: RuleRepository,
+    private val documents: DocumentIO,
+    scope: CoroutineScope? = null,
+) : ViewModel() {
+
+    private val coroutineScope: CoroutineScope = scope ?: viewModelScope
 
     private val draftPattern = MutableStateFlow("")
     private val draftAction = MutableStateFlow(FilterAction.BLOCK)
     private val message = MutableStateFlow<UiMessage?>(null)
     private var lastMessageId = 0L
 
+    private val ruleState: StateFlow<RuleStoreState> = repository.state.stateIn(
+        scope = coroutineScope,
+        started = SharingStarted.Eagerly,
+        initialValue = RuleStoreState(),
+    )
+
     val uiState: StateFlow<CallFilterUiState> = combine(
-        repository.rules,
-        repository.protectionEnabled,
+        ruleState,
         draftPattern,
         draftAction,
         message,
-    ) { rules, protectionEnabled, pattern, action, currentMessage ->
+    ) { state, pattern, action, currentMessage ->
         CallFilterUiState(
-            protectionEnabled = protectionEnabled,
-            rules = rules,
+            protectionEnabled = state.protectionEnabled,
+            rules = state.rules,
             draftPattern = pattern,
             draftAction = action,
             message = currentMessage,
         )
     }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(SUBSCRIPTION_TIMEOUT_MS),
+        scope = coroutineScope,
+        started = SharingStarted.Eagerly,
         initialValue = CallFilterUiState(),
     )
+
+    init {
+        coroutineScope.launch {
+            ruleState.map { state -> state.storageCorrupted }
+                .distinctUntilChanged()
+                .collect { corrupted ->
+                    if (corrupted) postText(R.string.snackbar_storage_corrupted)
+                }
+        }
+    }
 
     fun onDraftPatternChange(pattern: String) {
         draftPattern.value = pattern
@@ -61,71 +89,125 @@ class CallFilterViewModel(private val repository: RuleRepository) : ViewModel() 
         val pattern = draftPattern.value.trim()
         if (!WildcardPattern.isValid(pattern)) return
 
-        draftPattern.value = ""
-        val rule = FilterRule(
-            id = UUID.randomUUID().toString(),
-            pattern = pattern,
-            action = draftAction.value,
-        )
-        viewModelScope.launch { repository.add(rule) }
+        val action = draftAction.value
+        coroutineScope.launch {
+            runCatching {
+                repository.add(
+                    FilterRule(
+                        id = UUID.randomUUID().toString(),
+                        pattern = pattern,
+                        action = action,
+                    ),
+                )
+            }.onSuccess { result ->
+                if (result.added > 0) {
+                    draftPattern.value = ""
+                } else {
+                    postText(R.string.snackbar_duplicate_rule)
+                }
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
+            }
+        }
     }
 
     fun onRuleEnabledChange(ruleId: String, enabled: Boolean) {
-        viewModelScope.launch { repository.setEnabled(ruleId, enabled) }
+        persist { repository.setEnabled(ruleId, enabled) }
     }
 
     fun onRuleRemove(ruleId: String) {
-        viewModelScope.launch { repository.remove(ruleId) }
+        persist { repository.remove(ruleId) }
     }
 
     fun onProtectionChange(enabled: Boolean) {
-        viewModelScope.launch { repository.setProtectionEnabled(enabled) }
+        persist { repository.setProtectionEnabled(enabled) }
     }
 
-    suspend fun buildExportJson(): String? = runCatching { repository.exportJson() }.getOrNull()
-
-    fun onExportFinished(success: Boolean) {
-        postText(if (success) R.string.snackbar_export_done else R.string.snackbar_export_failed)
+    fun exportTo(uri: Uri) {
+        coroutineScope.launch {
+            val json = runCatching { repository.exportJson() }.getOrNull()
+            val written = json != null && documents.write(uri, json)
+            postText(if (written) R.string.snackbar_export_done else R.string.snackbar_export_failed)
+        }
     }
 
-    fun onImportUnreadable() {
-        postText(R.string.snackbar_import_unreadable)
+    fun importFrom(uri: Uri) {
+        coroutineScope.launch {
+            when (val content = documents.read(uri)) {
+                is DocumentContent.Text -> handleImport(content.value)
+                DocumentContent.TooLarge -> postText(R.string.snackbar_file_too_large)
+                DocumentContent.Unreadable -> postText(R.string.snackbar_import_unreadable)
+            }
+        }
     }
 
     fun importContent(content: String) {
-        viewModelScope.launch {
-            if (content.trimStart().startsWith(JSON_OBJECT_PREFIX)) {
-                importJson(content)
-            } else {
-                importPlainText(content)
-            }
-        }
+        coroutineScope.launch { handleImport(content) }
     }
 
     fun onMessageShown() {
         message.value = null
     }
 
-    private suspend fun importJson(content: String) {
-        when (val result = repository.importJson(content)) {
-            is JsonImportResult.Imported -> postQuantity(
-                resId = R.plurals.imported_filters,
-                quantity = result.ruleCount,
-                result.ruleCount,
-            )
+    private suspend fun handleImport(content: String) {
+        if (looksLikeJson(content)) {
+            importJsonDocument(content)
+        } else {
+            importPlainText(content)
+        }
+    }
+
+    private fun looksLikeJson(content: String): Boolean {
+        val trimmed = content.removePrefix(BYTE_ORDER_MARK).trimStart()
+        return trimmed.startsWith(OBJECT_PREFIX) || trimmed.startsWith(ARRAY_PREFIX)
+    }
+
+    private suspend fun importJsonDocument(content: String) {
+        val result = runCatching { repository.importJson(content) }.getOrNull()
+        when (result) {
+            null -> postText(R.string.snackbar_save_failed)
+            is JsonImportResult.Imported -> {
+                if (result.discardedRules == 0 && result.duplicateRules == 0) {
+                    postQuantity(R.plurals.imported_filters, result.ruleCount, result.ruleCount)
+                } else {
+                    postText(
+                        R.string.snackbar_import_details,
+                        result.ruleCount,
+                        result.discardedRules,
+                        result.duplicateRules,
+                    )
+                }
+            }
             JsonImportResult.Invalid -> postText(R.string.snackbar_invalid_file)
+            JsonImportResult.UnsupportedVersion -> postText(R.string.snackbar_unsupported_version)
         }
     }
 
     private suspend fun importPlainText(content: String) {
         val parsed = PlainTextRuleParser.parse(content)
-        if (parsed.rules.isEmpty() && parsed.ignoredLines == 0) {
+        if (parsed.rules.isEmpty()) {
             postText(R.string.snackbar_invalid_file)
             return
         }
 
-        repository.addAll(parsed.rules)
-        postText(R.string.snackbar_text_import, parsed.rules.size, parsed.ignoredLines)
+        val result = runCatching { repository.addAll(parsed.rules) }.getOrNull()
+        if (result == null) {
+            postText(R.string.snackbar_save_failed)
+            return
+        }
+
+        postText(
+            R.string.snackbar_text_import,
+            result.added,
+            parsed.ignoredLines,
+            result.duplicates,
+        )
+    }
+
+    private fun persist(write: suspend () -> Unit) {
+        coroutineScope.launch {
+            runCatching { write() }.onFailure { postText(R.string.snackbar_save_failed) }
+        }
     }
 
     private fun postText(@StringRes resId: Int, vararg args: Any) {
@@ -140,11 +222,13 @@ class CallFilterViewModel(private val repository: RuleRepository) : ViewModel() 
 
     companion object {
 
-        private const val SUBSCRIPTION_TIMEOUT_MS = 5_000L
-        private const val JSON_OBJECT_PREFIX = "{"
+        private const val OBJECT_PREFIX = "{"
+        private const val ARRAY_PREFIX = "["
+        private const val BYTE_ORDER_MARK = "\uFEFF"
 
-        fun factory(repository: RuleRepository): ViewModelProvider.Factory = viewModelFactory {
-            initializer { CallFilterViewModel(repository) }
-        }
+        fun factory(repository: RuleRepository, documents: DocumentIO): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer { CallFilterViewModel(repository, documents) }
+            }
     }
 }

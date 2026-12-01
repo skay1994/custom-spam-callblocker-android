@@ -12,7 +12,7 @@ object CallDecisionEngine {
         val matches = rules
             .asSequence()
             .filter { it.enabled }
-            .mapNotNull { rule -> WildcardPattern.of(rule.pattern)?.let { MatchedRule(rule, it) } }
+            .mapNotNull { rule -> PatternCache.of(rule.pattern)?.let { MatchedRule(rule, it) } }
             .filter { it.pattern.matches(number) }
             .toList()
 

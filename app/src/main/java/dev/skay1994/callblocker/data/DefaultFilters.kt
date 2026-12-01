@@ -6,13 +6,13 @@ import dev.skay1994.callblocker.domain.FilterRule
 object DefaultFilters {
 
     const val PREFIX_RULE_ID = "default-0303"
+    const val TELEMARKETING_PATTERN = "0303*"
 
     fun create(): List<FilterRule> = listOf(
         FilterRule(
             id = PREFIX_RULE_ID,
-            pattern = "0303*",
+            pattern = TELEMARKETING_PATTERN,
             action = FilterAction.BLOCK,
-            label = "Telemarketing (prefixo 0303)",
         ),
     )
 }

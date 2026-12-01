@@ -1,7 +1,5 @@
 package dev.skay1994.callblocker.ui
 
-import android.content.Context
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -57,13 +55,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.DefaultFilters
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.WildcardPattern
 import dev.skay1994.callblocker.ui.theme.BloqueioPessoalTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
@@ -72,35 +69,26 @@ private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 fun CallFilterRoute(viewModel: CallFilterViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val json = viewModel.buildExportJson()
-            val written = json != null && writeText(context, uri, json)
-            viewModel.onExportFinished(written)
-        }
+        if (uri != null) viewModel.exportTo(uri)
     }
 
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val content = readText(context, uri)
-            if (content == null) viewModel.onImportUnreadable() else viewModel.importContent(content)
-        }
+        if (uri != null) viewModel.importFrom(uri)
     }
 
     val message = uiState.message
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(current.resolve(context))
         viewModel.onMessageShown()
+        snackbarScope.launch { snackbarHostState.showSnackbar(current.resolve(context)) }
     }
 
     CallFilterContent(
@@ -133,84 +121,88 @@ fun CallFilterContent(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .imePadding()
-                .padding(horizontal = 20.dp),
+                .imePadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 20.dp, bottom = 16.dp),
-            )
+            item(key = "header") {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
 
-            ProtectionCard(
-                protectionEnabled = uiState.protectionEnabled,
-                onProtectionChange = onProtectionChange,
-            )
+            item(key = "protection") {
+                ProtectionCard(
+                    protectionEnabled = uiState.protectionEnabled,
+                    onProtectionChange = onProtectionChange,
+                )
+            }
 
-            Text(
-                text = stringResource(R.string.protection_support),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp, bottom = 14.dp),
-            )
+            item(key = "support") {
+                Text(
+                    text = stringResource(R.string.protection_support),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-            Text(
-                text = rulesSummary(uiState.rules),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            item(key = "summary") {
+                Text(
+                    text = rulesSummary(uiState.rules),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 10.dp),
-            ) {
-                if (uiState.rules.isEmpty()) {
-                    item { EmptyRulesCard() }
-                } else {
-                    items(uiState.rules, key = { rule -> rule.id }) { rule ->
-                        RuleCard(
-                            rule = rule,
-                            onEnabledChange = { enabled -> onRuleEnabledChange(rule.id, enabled) },
-                            onRemove = { onRuleRemove(rule.id) },
-                        )
+            if (uiState.rules.isEmpty()) {
+                item(key = "empty") { EmptyRulesCard() }
+            } else {
+                items(uiState.rules, key = { rule -> rule.id }) { rule ->
+                    RuleCard(
+                        rule = rule,
+                        onEnabledChange = { enabled -> onRuleEnabledChange(rule.id, enabled) },
+                        onRemove = { onRuleRemove(rule.id) },
+                    )
+                }
+            }
+
+            item(key = "editor") {
+                NewRuleEditor(
+                    pattern = uiState.draftPattern,
+                    action = uiState.draftAction,
+                    onPatternChange = onDraftPatternChange,
+                    onActionChange = onDraftActionChange,
+                    onAdd = onAddRule,
+                )
+            }
+
+            item(key = "transfer") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onImport) {
+                        Text(stringResource(R.string.import_rules))
+                    }
+                    TextButton(onClick = onExport) {
+                        Text(stringResource(R.string.export_rules))
                     }
                 }
             }
 
-            NewRuleEditor(
-                pattern = uiState.draftPattern,
-                action = uiState.draftAction,
-                onPatternChange = onDraftPatternChange,
-                onActionChange = onDraftActionChange,
-                onAdd = onAddRule,
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = onImport) {
-                    Text(stringResource(R.string.import_rules))
-                }
-                TextButton(onClick = onExport) {
-                    Text(stringResource(R.string.export_rules))
-                }
+            item(key = "help") {
+                Text(
+                    text = stringResource(R.string.help_wildcard),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-
-            Text(
-                text = stringResource(R.string.help_wildcard),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 16.dp),
-            )
         }
     }
 }
@@ -274,6 +266,8 @@ private fun RuleCard(
     onEnabledChange: (Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
+    val description = ruleDescription(rule)
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -287,9 +281,9 @@ private fun RuleCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontFamily = FontFamily.Monospace,
                 )
-                if (rule.label != null) {
+                if (description != null) {
                     Text(
-                        text = rule.label,
+                        text = description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -311,6 +305,14 @@ private fun RuleCard(
             }
         }
     }
+}
+
+@Composable
+private fun ruleDescription(rule: FilterRule): String? = when {
+    rule.label != null -> rule.label
+    rule.sourceId != null -> stringResource(R.string.rule_source_label, rule.sourceId)
+    rule.pattern == DefaultFilters.TELEMARKETING_PATTERN -> stringResource(R.string.rule_telemarketing_label)
+    else -> null
 }
 
 @Composable
@@ -411,20 +413,6 @@ private fun NewRuleEditor(
     }
 }
 
-private suspend fun writeText(context: Context, uri: Uri, content: String): Boolean =
-    withContext(Dispatchers.IO) {
-        val stream = runCatching { context.contentResolver.openOutputStream(uri) }.getOrNull()
-            ?: return@withContext false
-        runCatching { stream.use { output -> output.write(content.toByteArray()) } }.isSuccess
-    }
-
-private suspend fun readText(context: Context, uri: Uri): String? =
-    withContext(Dispatchers.IO) {
-        val stream = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
-            ?: return@withContext null
-        runCatching { stream.use { input -> input.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
-    }
-
 @Preview(showBackground = true, heightDp = 900)
 @Composable
 private fun CallFilterContentPreview() {
@@ -435,9 +423,8 @@ private fun CallFilterContentPreview() {
                 rules = listOf(
                     FilterRule(
                         id = "1",
-                        pattern = "0303*",
+                        pattern = DefaultFilters.TELEMARKETING_PATTERN,
                         action = FilterAction.BLOCK,
-                        label = "Telemarketing (prefixo 0303)",
                     ),
                     FilterRule(
                         id = "2",
