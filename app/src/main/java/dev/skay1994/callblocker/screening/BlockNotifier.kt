@@ -3,12 +3,15 @@ package dev.skay1994.callblocker.screening
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import dev.skay1994.callblocker.MainActivity
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.domain.PhoneNumberFormatter
@@ -17,9 +20,9 @@ object BlockNotifier {
 
     private const val CHANNEL_ID = "blocked_calls"
 
-    fun publish(context: Context, entry: BlockLogEntry, filterLabel: String) {
+    fun publish(context: Context, entry: BlockLogEntry, filterLabel: String, enabled: Boolean) {
         val notification = BlockNotificationPlanner.plan(
-            enabled = true,
+            enabled = enabled,
             number = PhoneNumberFormatter.forDisplay(entry.number),
             filterLabel = filterLabel,
             title = context.getString(R.string.notification_blocked_title),
@@ -39,6 +42,15 @@ object BlockNotifier {
             return
         }
 
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val built = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(notification.title)
@@ -46,6 +58,7 @@ object BlockNotifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(notification.text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
+            .setContentIntent(contentIntent)
             .build()
 
         try {

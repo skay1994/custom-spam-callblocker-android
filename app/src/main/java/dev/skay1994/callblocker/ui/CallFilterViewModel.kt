@@ -30,6 +30,7 @@ import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
+import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.util.UUID
@@ -170,6 +171,7 @@ class CallFilterViewModel(
             allowedNumbers = state.rules
                 .filter { rule -> rule.action == FilterAction.ALLOW }
                 .map { rule -> rule.pattern }
+                .filter { pattern -> isAllowableNumber(pattern) }
                 .toSet(),
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
@@ -200,6 +202,8 @@ class CallFilterViewModel(
     }
 
     fun onAllowNumberFromLog(entry: BlockLogEntry) {
+        if (!isAllowableNumber(entry.number)) return
+
         val ruleId = UUID.randomUUID().toString()
         val rule = FilterRule(
             id = ruleId,

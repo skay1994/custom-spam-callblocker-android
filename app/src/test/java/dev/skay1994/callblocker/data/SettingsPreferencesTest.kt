@@ -1,6 +1,7 @@
 package dev.skay1994.callblocker.data
 
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,6 +28,28 @@ class SettingsPreferencesTest {
 
         assertFalse(settings.notifyBlockedCalls)
         assertFalse(settings.useSystemColor)
+    }
+
+    @Test
+    fun `writing the notification toggle is persisted`() {
+        val preferences = mutablePreferencesOf()
+
+        preferences.applyNotifyBlockedCalls(false)
+        assertFalse(preferences.toAppSettings().notifyBlockedCalls)
+
+        preferences.applyNotifyBlockedCalls(true)
+        assertTrue(preferences.toAppSettings().notifyBlockedCalls)
+    }
+
+    @Test
+    fun `writing the system color toggle is persisted`() {
+        val preferences = mutablePreferencesOf()
+
+        preferences.applyUseSystemColor(false)
+        assertFalse(preferences.toAppSettings().useSystemColor)
+
+        preferences.applyUseSystemColor(true)
+        assertTrue(preferences.toAppSettings().useSystemColor)
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -96,17 +97,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.skay1994.callblocker.BuildConfig
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.PhoneNumberFormatter
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.domain.isAllowableNumber
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
@@ -170,15 +174,22 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     }
 
     LaunchedEffect(uiState.scrollToEndSignal) {
-        if (uiState.scrollToEndSignal > 0 && uiState.rules.isNotEmpty()) {
-            val displayed = rulesForFilter(uiState.rules, actionFilter)
-            val roleCardItems = if (uiState.screeningRoleHeld) 0 else 1
-            val total = listState.layoutInfo.totalItemsCount
-            val target = ITEMS_BEFORE_RULES + roleCardItems + displayed.size - 1
-            if (total > 0) {
-                listState.animateScrollToItem(target.coerceIn(0, total - 1))
-            }
+        if (uiState.scrollToEndSignal <= 0) return@LaunchedEffect
+
+        // Um filtro novo pode ter a ação escondida pelo chip ativo: volta para "Todos".
+        actionFilter = RuleActionFilter.ALL
+        if (uiState.rules.isEmpty()) return@LaunchedEffect
+
+        val roleCardItems = if (uiState.screeningRoleHeld) 0 else 1
+        val total = listState.layoutInfo.totalItemsCount
+        val target = ITEMS_BEFORE_RULES + roleCardItems + uiState.rules.size - 1
+        if (total > 0) {
+            listState.animateScrollToItem(target.coerceIn(0, total - 1))
         }
+    }
+
+    BackHandler(enabled = uiState.currentScreen != Screen.HOME) {
+        viewModel.onSelectScreen(Screen.HOME)
     }
 
     ModalNavigationDrawer(
@@ -474,11 +485,12 @@ private fun BlockLogRow(
     alreadyAllowed: Boolean,
     onAllow: () -> Unit,
 ) {
-    val filterLabel = BlockLogPresentation.filterLabel(
-        entry = entry,
+    val filterLabel = BlockFilterLabel.of(
+        description = entry.description,
+        pattern = entry.pattern,
         internationalLabel = stringResource(R.string.rule_international_title),
     )
-    val action: (@Composable () -> Unit)? = if (entry.number.isBlank()) {
+    val action: (@Composable () -> Unit)? = if (!isAllowableNumber(entry.number)) {
         null
     } else {
         {
@@ -528,15 +540,22 @@ private fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
+    var permissionRequested by rememberSaveable { mutableStateOf(false) }
+    var notificationsEnabled by remember {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
+        permissionRequested = true
         permissionGranted = granted
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissionGranted = context.hasNotificationPermission()
+        notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
 
     LazyColumn(
@@ -550,7 +569,9 @@ private fun SettingsScreen(
             SettingsSectionTitle(R.string.settings_section_notifications)
         }
         item(key = "settings-notifications") {
-            val denied: (@Composable () -> Unit)? = if (uiState.notifyBlockedCalls && !permissionGranted) {
+            val systemBlocked = !permissionGranted && permissionRequested ||
+                (permissionGranted && !notificationsEnabled)
+            val denied: (@Composable () -> Unit)? = if (uiState.notifyBlockedCalls && systemBlocked) {
                 { Text(stringResource(R.string.settings_notify_denied)) }
             } else {
                 null
@@ -567,6 +588,7 @@ private fun SettingsScreen(
                                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 !permissionGranted
                             ) {
+                                permissionRequested = true
                                 permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         },

@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -28,6 +29,14 @@ internal fun Preferences.toAppSettings(): AppSettings = AppSettings(
     useSystemColor = this[SettingsKeys.USE_SYSTEM_COLOR] ?: true,
 )
 
+internal fun MutablePreferences.applyNotifyBlockedCalls(enabled: Boolean) {
+    this[SettingsKeys.NOTIFY_BLOCKED_CALLS] = enabled
+}
+
+internal fun MutablePreferences.applyUseSystemColor(enabled: Boolean) {
+    this[SettingsKeys.USE_SYSTEM_COLOR] = enabled
+}
+
 class DataStoreSettingsRepository(context: Context) : SettingsRepository {
 
     private val dataStore = context.applicationContext.settingsDataStore
@@ -37,14 +46,10 @@ class DataStoreSettingsRepository(context: Context) : SettingsRepository {
         .map { preferences -> preferences.toAppSettings() }
 
     override suspend fun setNotifyBlockedCalls(enabled: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[SettingsKeys.NOTIFY_BLOCKED_CALLS] = enabled
-        }
+        dataStore.edit { preferences -> preferences.applyNotifyBlockedCalls(enabled) }
     }
 
     override suspend fun setUseSystemColor(enabled: Boolean) {
-        dataStore.edit { preferences ->
-            preferences[SettingsKeys.USE_SYSTEM_COLOR] = enabled
-        }
+        dataStore.edit { preferences -> preferences.applyUseSystemColor(enabled) }
     }
 }

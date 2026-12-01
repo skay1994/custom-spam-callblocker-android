@@ -15,8 +15,10 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.CallDecisionEngine
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
+import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.io.IOException
@@ -282,6 +284,48 @@ class CallFilterViewModelTest {
         val message = viewModel.uiState.value.message as UiMessage.Text
         assertEquals(R.string.snackbar_number_allowed, message.textResId)
         assertEquals(R.string.action_undo, message.actionLabelResId)
+    }
+
+    @Test
+    fun `international log entry does not create an allow rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "14155550100", pattern = "", blockedAt = 1L),
+        )
+
+        assertNull(repository.addedRules)
+        assertNull(viewModel.uiState.value.message)
+    }
+
+    @Test
+    fun `allow created from the log lifts a blocking prefix`() {
+        val blockPrefix = FilterRule(
+            id = "block",
+            pattern = "553198333*",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.PREFIX,
+        )
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(blockPrefix), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+
+        val allow = repository.addedRules?.single()
+        val decision = CallDecisionEngine.decide(
+            PhoneNumberNormalizer.normalize("+55 31 98333-4444"),
+            protectionEnabled = true,
+            rules = listOf(blockPrefix, requireNotNull(allow)),
+        )
+        assertEquals(FilterAction.ALLOW, decision.action)
+        assertEquals(allow, decision.matchedRule)
     }
 
     @Test

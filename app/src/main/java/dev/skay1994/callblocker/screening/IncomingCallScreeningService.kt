@@ -15,6 +15,7 @@ import dev.skay1994.callblocker.data.DefaultRuleRepository
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,9 +132,11 @@ class IncomingCallScreeningService : CallScreeningService() {
             description = outcome.rule.description,
             kind = outcome.rule.kind,
         )
-        val filterLabel = outcome.rule.description
-            ?: outcome.rule.pattern.takeIf { pattern -> pattern.isNotEmpty() }
-            ?: getString(R.string.rule_international_title)
+        val filterLabel = BlockFilterLabel.of(
+            description = outcome.rule.description,
+            pattern = outcome.rule.pattern,
+            internationalLabel = getString(R.string.rule_international_title),
+        )
 
         // Escopo de vida do processo: log/notificação sobrevivem ao onDestroy. A gravação é
         // best-effort (com timeout), fora do caminho crítico da resposta.
@@ -145,8 +148,13 @@ class IncomingCallScreeningService : CallScreeningService() {
                 withTimeout(LOG_TIMEOUT_MS) { blockLog.record(entry) }
             }
 
-            if (settings.notifyBlockedCalls) {
-                runCatching { BlockNotifier.publish(applicationContext, entry, filterLabel) }
+            runCatching {
+                BlockNotifier.publish(
+                    context = applicationContext,
+                    entry = entry,
+                    filterLabel = filterLabel,
+                    enabled = settings.notifyBlockedCalls,
+                )
             }
         }
     }

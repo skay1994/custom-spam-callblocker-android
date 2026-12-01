@@ -3,37 +3,41 @@ package dev.skay1994.callblocker.ui
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleActionFilterTest {
 
-    private val rules = listOf(
-        FilterRule(id = "block-1", pattern = "553198333*", action = FilterAction.BLOCK),
-        FilterRule(id = "allow-1", pattern = "5531983334444", action = FilterAction.ALLOW),
-        FilterRule(id = "block-2", pattern = "5511*", action = FilterAction.BLOCK),
-    )
+    private val blockOne = FilterRule(id = "block-1", pattern = "553198333*", action = FilterAction.BLOCK)
+    private val allowOne = FilterRule(id = "allow-1", pattern = "5531983334444", action = FilterAction.ALLOW)
+    private val blockTwo = FilterRule(id = "block-2", pattern = "5511*", action = FilterAction.BLOCK)
+    private val rules = listOf(blockOne, allowOne, blockTwo)
 
     @Test
-    fun `all returns every rule`() {
-        assertEquals(rules, rulesForFilter(rules, RuleActionFilter.ALL))
+    fun `all keeps the same rule instances`() {
+        val filtered = rulesForFilter(rules, RuleActionFilter.ALL)
+
+        assertEquals(rules.size, filtered.size)
+        assertSame(blockOne, filtered[0])
+        assertSame(allowOne, filtered[1])
+        assertSame(blockTwo, filtered[2])
     }
 
     @Test
-    fun `block and allow filter by action`() {
-        assertEquals(
-            listOf("block-1", "block-2"),
-            rulesForFilter(rules, RuleActionFilter.BLOCK).map { rule -> rule.id },
-        )
-        assertEquals(
-            listOf("allow-1"),
-            rulesForFilter(rules, RuleActionFilter.ALLOW).map { rule -> rule.id },
-        )
+    fun `block keeps only the block rules with their content`() {
+        val filtered = rulesForFilter(rules, RuleActionFilter.BLOCK)
+
+        assertEquals(listOf("553198333*", "5511*"), filtered.map { rule -> rule.pattern })
+        assertTrue(filtered.all { rule -> rule.action == FilterAction.BLOCK })
+        assertSame(blockOne, filtered.first())
     }
 
     @Test
-    fun `filtering does not change the source list`() {
-        rulesForFilter(rules, RuleActionFilter.ALLOW)
+    fun `allow returns the exact allow rule`() {
+        val filtered = rulesForFilter(rules, RuleActionFilter.ALLOW)
 
-        assertEquals(3, rules.size)
+        assertEquals(1, filtered.size)
+        assertSame(allowOne, filtered.single())
     }
 }
