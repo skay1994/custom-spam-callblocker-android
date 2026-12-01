@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
@@ -43,12 +44,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -64,6 +62,7 @@ import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -636,28 +635,31 @@ private fun SettingsScreen(
         item(key = "settings-data-title") {
             SettingsSectionTitle(R.string.settings_section_data)
         }
-        item(key = "settings-import") {
-            ListItem(
-                modifier = Modifier.clickable(role = Role.Button, onClick = onImport),
-                headlineContent = { Text(stringResource(R.string.import_rules)) },
-            )
-        }
-        item(key = "settings-export") {
-            ListItem(
-                modifier = Modifier.clickable(role = Role.Button, onClick = onExport),
-                headlineContent = { Text(stringResource(R.string.export_rules)) },
-            )
-        }
-
-        item(key = "settings-divider-phone") { HorizontalDivider() }
-
-        item(key = "settings-phone-title") {
-            SettingsSectionTitle(R.string.settings_section_phone)
+        item(key = "settings-transfer") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.import_rules))
+                }
+                OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.export_rules))
+                }
+            }
         }
         item(key = "settings-dialer") {
             ListItem(
                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenDialer),
                 headlineContent = { Text(stringResource(R.string.open_dialer)) },
+                trailingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                    )
+                },
             )
         }
 
@@ -721,22 +723,31 @@ private fun RuleFilterChips(
             selected = selected == RuleActionFilter.ALL,
             onClick = { onSelectedChange(RuleActionFilter.ALL) },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+            colors = segmentedColors(),
             label = { Text(stringResource(R.string.rules_filter_all)) },
         )
         SegmentedButton(
             selected = selected == RuleActionFilter.BLOCK,
             onClick = { onSelectedChange(RuleActionFilter.BLOCK) },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+            colors = segmentedColors(),
             label = { Text(stringResource(R.string.rules_filter_block)) },
         )
         SegmentedButton(
             selected = selected == RuleActionFilter.ALLOW,
             onClick = { onSelectedChange(RuleActionFilter.ALLOW) },
             shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            colors = segmentedColors(),
             label = { Text(stringResource(R.string.rules_filter_allow)) },
         )
     }
 }
+
+@Composable
+private fun segmentedColors() = SegmentedButtonDefaults.colors(
+    activeContainerColor = MaterialTheme.colorScheme.primary,
+    activeContentColor = MaterialTheme.colorScheme.onPrimary,
+)
 
 @Composable
 private fun rulesHeader(rules: List<FilterRule>): String {
@@ -756,35 +767,28 @@ private fun ScreeningRoleCard(
     roleAvailable: Boolean,
     onActivate: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(
-                    if (roleAvailable) {
-                        R.string.screening_role_inactive
-                    } else {
-                        R.string.screening_role_unavailable
-                    },
-                ),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            if (roleAvailable) {
-                Button(
-                    onClick = onActivate,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.screening_role_activate))
-                }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (roleAvailable) {
+                            R.string.screening_role_inactive
+                        } else {
+                            R.string.screening_role_unavailable
+                        },
+                    ),
+                )
+            },
+        )
+        if (roleAvailable) {
+            Button(
+                onClick = onActivate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(stringResource(R.string.screening_role_activate))
             }
         }
     }
@@ -795,21 +799,24 @@ private fun ProtectionCard(
     protectionEnabled: Boolean,
     onProtectionChange: (Boolean) -> Unit,
 ) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.protection_title)) },
-            supportingContent = {
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.protection_title)) },
+        supportingContent = {
+            Column {
                 Text(
                     stringResource(
                         if (protectionEnabled) R.string.protection_active else R.string.protection_paused,
                     ),
                 )
-            },
-            trailingContent = {
-                Switch(checked = protectionEnabled, onCheckedChange = onProtectionChange)
-            },
-        )
-    }
+                if (!protectionEnabled) {
+                    Text(stringResource(R.string.protection_paused_support))
+                }
+            }
+        },
+        trailingContent = {
+            Switch(checked = protectionEnabled, onCheckedChange = onProtectionChange)
+        },
+    )
 }
 
 @Composable
@@ -824,9 +831,8 @@ private fun RuleCard(
     val supportingTemplate = stringResource(R.string.rule_action_and_description)
     val origin = RulePresentation.origin(rule.sourceId)
 
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-        ListItem(
-            modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
             overlineContent = { Text(stringResource(ruleTypeLabel(rule.kind))) },
             headlineContent = {
                 Text(
@@ -861,7 +867,6 @@ private fun RuleCard(
                 Switch(checked = rule.enabled, onCheckedChange = onEnabledChange)
             },
         )
-    }
 }
 
 @Composable

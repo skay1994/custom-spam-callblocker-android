@@ -27,9 +27,8 @@
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
-    <string name="settings_system_color_support">Ligado: usa a cor de destaque do sistema. Desligado: usa o azul do app.</string>
+    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: usa o cinza do app.</string>
     <string name="settings_section_data">Dados</string>
-    <string name="settings_section_phone">Telefone</string>
     <string name="settings_section_about">Sobre</string>
     <string name="settings_about_version">Versão %1$s</string>
     <string name="settings_about_privacy">Nenhum dado sai do aparelho.</string>
@@ -42,11 +41,12 @@
     <string name="protection_title">Bloqueio</string>
     <string name="protection_active">Ativo — chamadas bloqueadas</string>
     <string name="protection_paused">Pausado — chamadas passando</string>
+    <string name="protection_paused_support">As regras abaixo valem quando o bloqueio estiver ligado.</string>
 
     <string name="rules_header">Filtros</string>
     <string name="rules_filter_all">Todos</string>
-    <string name="rules_filter_block">Bloquear</string>
-    <string name="rules_filter_allow">Permitir</string>
+    <string name="rules_filter_block">Bloqueio</string>
+    <string name="rules_filter_allow">Permissão</string>
     <string name="empty_filtered_rules">Nenhum filtro neste grupo.</string>
     <string name="rules_header_with_disabled">%1$s · %2$s</string>
     <plurals name="disabled_rules">
