@@ -2,6 +2,8 @@ package dev.skay1994.callblocker.ui
 
 import android.net.Uri
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.BlockLog
+import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
@@ -13,6 +15,7 @@ import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,14 +101,40 @@ class CallFilterViewModelTest {
         override suspend fun write(uri: Uri, content: String): Boolean = true
     }
 
+    private class FakeScreeningRole(var held: Boolean = false) : ScreeningRoleChecker {
+        override fun isHeld(): Boolean = held
+    }
+
+    private class FakeBlockLog(initial: List<BlockLogEntry> = emptyList()) : BlockLog {
+
+        private val flow = MutableStateFlow(initial)
+
+        override val entries: Flow<List<BlockLogEntry>> = flow
+
+        var cleared = false
+
+        override suspend fun record(entry: BlockLogEntry) {
+            flow.value = flow.value + entry
+        }
+
+        override suspend fun clear() {
+            cleared = true
+            flow.value = emptyList()
+        }
+    }
+
     private fun viewModel(
         repository: RuleRepository = FakeRuleRepository(),
         documents: DocumentIO = FakeDocumentIO(),
         defaultRules: DefaultRules = DefaultRules(DEFAULT_DESCRIPTION),
+        screeningRole: ScreeningRoleChecker = FakeScreeningRole(),
+        blockLog: BlockLog = FakeBlockLog(),
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
         defaultRules = defaultRules,
+        screeningRole = screeningRole,
+        blockLog = blockLog,
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -130,6 +159,47 @@ class CallFilterViewModelTest {
 
     private fun defaults(repository: FakeRuleRepository): List<FilterRule> =
         (repository.state as MutableStateFlow).value.rules
+
+    @Test
+    fun `screening role held is mapped to the ui state`() {
+        val viewModel = viewModel(screeningRole = FakeScreeningRole(held = true))
+
+        assertTrue(viewModel.uiState.value.screeningRoleHeld)
+    }
+
+    @Test
+    fun `screening role absent is mapped to the ui state`() {
+        val viewModel = viewModel(screeningRole = FakeScreeningRole(held = false))
+
+        assertFalse(viewModel.uiState.value.screeningRoleHeld)
+    }
+
+    @Test
+    fun `refreshing the screening role updates the state`() {
+        val role = FakeScreeningRole(held = false)
+        val viewModel = viewModel(screeningRole = role)
+        assertFalse(viewModel.uiState.value.screeningRoleHeld)
+
+        role.held = true
+        viewModel.refreshScreeningRole()
+
+        assertTrue(viewModel.uiState.value.screeningRoleHeld)
+    }
+
+    @Test
+    fun `recent blocks are exposed and can be cleared`() {
+        val blockLog = FakeBlockLog(
+            listOf(BlockLogEntry(number = "5511983334444", pattern = "553198333*", blockedAt = 1L)),
+        )
+        val viewModel = viewModel(blockLog = blockLog)
+
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
+
+        viewModel.clearBlockLog()
+
+        assertTrue(blockLog.cleared)
+        assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
 
     @Test
     fun `state stops loading after the first emission`() {

@@ -1,5 +1,8 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.Context
+import android.content.Intent
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -75,15 +78,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
+import dev.skay1994.callblocker.screening.AndroidScreeningRole
 import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
-private const val ITEMS_BEFORE_RULES = 2
+private const val ITEMS_BEFORE_RULES = 3
+private const val MAX_VISIBLE_BLOCKS = 10
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -100,7 +106,14 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
+    val screeningRole = remember(context) { AndroidScreeningRole(context) }
     var menuExpanded by remember { mutableStateOf(false) }
+
+    val roleRequestLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        viewModel.refreshScreeningRole()
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -143,6 +156,13 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.open_dialer)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    openDialer(context)
+                                },
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.import_rules)) },
                                 onClick = {
@@ -198,6 +218,17 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                     }
                 }
             } else {
+                item(key = "screening-role") {
+                    ScreeningRoleCard(
+                        roleHeld = uiState.screeningRoleHeld,
+                        onActivate = {
+                            runCatching {
+                                screeningRole.requestRoleIntent()?.let(roleRequestLauncher::launch)
+                            }
+                        },
+                    )
+                }
+
                 item(key = "protection") {
                     ProtectionCard(
                         protectionEnabled = uiState.protectionEnabled,
@@ -224,6 +255,13 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                             onEdit = { viewModel.openEditSheet(rule.id) },
                         )
                     }
+                }
+
+                item(key = "block-log") {
+                    BlockLogSection(
+                        blocks = uiState.recentBlocks,
+                        onClear = viewModel::clearBlockLog,
+                    )
                 }
             }
         }
@@ -267,6 +305,36 @@ private fun rulesSummary(rules: List<FilterRule>): String {
 }
 
 @Composable
+private fun ScreeningRoleCard(
+    roleHeld: Boolean,
+    onActivate: () -> Unit,
+) {
+    val trailing: (@Composable () -> Unit)? = if (roleHeld) {
+        null
+    } else {
+        {
+            TextButton(onClick = onActivate) {
+                Text(stringResource(R.string.screening_role_activate))
+            }
+        }
+    }
+
+    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+        ListItem(
+            headlineContent = {
+                Text(
+                    stringResource(
+                        if (roleHeld) R.string.screening_role_active else R.string.screening_role_inactive,
+                    ),
+                )
+            },
+            supportingContent = { Text(stringResource(R.string.screening_role_support)) },
+            trailingContent = trailing,
+        )
+    }
+}
+
+@Composable
 private fun ProtectionCard(
     protectionEnabled: Boolean,
     onProtectionChange: (Boolean) -> Unit,
@@ -285,6 +353,51 @@ private fun ProtectionCard(
                 Switch(checked = protectionEnabled, onCheckedChange = onProtectionChange)
             },
         )
+    }
+}
+
+@Composable
+private fun BlockLogSection(
+    blocks: List<BlockLogEntry>,
+    onClear: () -> Unit,
+) {
+    val latest = remember(blocks) { blocks.asReversed().take(MAX_VISIBLE_BLOCKS) }
+    val trailing: (@Composable () -> Unit)? = if (latest.isEmpty()) {
+        null
+    } else {
+        {
+            TextButton(onClick = onClear) {
+                Text(stringResource(R.string.block_log_clear))
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.block_log_title)) },
+            supportingContent = {
+                Text(
+                    stringResource(
+                        if (latest.isEmpty()) R.string.block_log_empty else R.string.block_log_support,
+                    ),
+                )
+            },
+            trailingContent = trailing,
+        )
+        latest.forEach { entry ->
+            ListItem(
+                headlineContent = { Text(entry.number) },
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            R.string.block_log_entry,
+                            entry.pattern,
+                            DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                        ),
+                    )
+                },
+            )
+        }
     }
 }
 
@@ -352,6 +465,10 @@ private fun EmptyRulesItem() {
         headlineContent = { Text(stringResource(R.string.empty_rules_title)) },
         supportingContent = { Text(stringResource(R.string.empty_rules_body)) },
     )
+}
+
+private fun openDialer(context: Context) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_DIAL)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

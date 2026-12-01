@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.ui
 
+import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
@@ -15,6 +16,8 @@ data class CallFilterUiState(
     val draftDescription: String = "",
     val draftAction: FilterAction = FilterAction.BLOCK,
     val scrollToEndSignal: Long = 0L,
+    val screeningRoleHeld: Boolean = false,
+    val recentBlocks: List<BlockLogEntry> = emptyList(),
     val telemarketingModelAvailable: Boolean = false,
     val internationalModelAvailable: Boolean = false,
     val message: UiMessage? = null,

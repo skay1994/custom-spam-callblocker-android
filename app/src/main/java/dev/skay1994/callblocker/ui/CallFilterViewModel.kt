@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.BlockLog
+import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultFilters
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
@@ -26,8 +28,10 @@ import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
 import dev.skay1994.callblocker.domain.stripBom
+import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +46,8 @@ class CallFilterViewModel(
     private val repository: RuleRepository,
     private val documents: DocumentIO,
     private val defaultRules: DefaultRules,
+    private val screeningRole: ScreeningRoleChecker,
+    private val blockLog: BlockLog,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -60,6 +66,7 @@ class CallFilterViewModel(
     private val sheet = MutableStateFlow(SheetDraft())
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
+    private val screeningRoleHeld = MutableStateFlow(false)
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -74,24 +81,48 @@ class CallFilterViewModel(
             initialValue = RuleStoreState(),
         )
 
-    val uiState: StateFlow<CallFilterUiState> = combine(
-        ruleState,
+    private data class Chrome(
+        val loaded: Boolean = false,
+        val sheet: SheetDraft = SheetDraft(),
+        val scrollSignal: Long = 0L,
+        val roleHeld: Boolean = false,
+        val blocks: List<BlockLogEntry> = emptyList(),
+    )
+
+    private val chrome: Flow<Chrome> = combine(
         loaded,
         sheet,
         scrollToEndSignal,
+        screeningRoleHeld,
+        blockLog.entries,
+    ) { isLoaded, draft, scrollSignal, roleHeld, blocks ->
+        Chrome(
+            loaded = isLoaded,
+            sheet = draft,
+            scrollSignal = scrollSignal,
+            roleHeld = roleHeld,
+            blocks = blocks,
+        )
+    }
+
+    val uiState: StateFlow<CallFilterUiState> = combine(
+        ruleState,
+        chrome,
         message,
-    ) { state, isLoaded, draft, scrollSignal, currentMessage ->
+    ) { state, current, currentMessage ->
         CallFilterUiState(
-            isLoading = !isLoaded,
+            isLoading = !current.loaded,
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
-            sheetVisible = draft.visible,
-            editingId = draft.editingId,
-            draftKind = draft.kind,
-            draftInput = draft.input,
-            draftDescription = draft.description,
-            draftAction = draft.action,
-            scrollToEndSignal = scrollSignal,
+            sheetVisible = current.sheet.visible,
+            editingId = current.sheet.editingId,
+            draftKind = current.sheet.kind,
+            draftInput = current.sheet.input,
+            draftDescription = current.sheet.description,
+            draftAction = current.sheet.action,
+            scrollToEndSignal = current.scrollSignal,
+            screeningRoleHeld = current.roleHeld,
+            recentBlocks = current.blocks,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
             },
@@ -107,12 +138,25 @@ class CallFilterViewModel(
     )
 
     init {
+        refreshScreeningRole()
         coroutineScope.launch {
             ruleState.map { state -> state.storageCorrupted }
                 .distinctUntilChanged()
                 .collect { corrupted ->
                     if (corrupted) postText(R.string.snackbar_storage_corrupted)
                 }
+        }
+    }
+
+    fun refreshScreeningRole() {
+        coroutineScope.launch {
+            screeningRoleHeld.value = runCatching { screeningRole.isHeld() }.getOrDefault(false)
+        }
+    }
+
+    fun clearBlockLog() {
+        coroutineScope.launch {
+            runCatching { blockLog.clear() }.onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 
@@ -372,8 +416,18 @@ class CallFilterViewModel(
             repository: RuleRepository,
             documents: DocumentIO,
             defaultRules: DefaultRules,
+            screeningRole: ScreeningRoleChecker,
+            blockLog: BlockLog,
         ): ViewModelProvider.Factory = viewModelFactory {
-            initializer { CallFilterViewModel(repository, documents, defaultRules) }
+            initializer {
+                CallFilterViewModel(
+                    repository = repository,
+                    documents = documents,
+                    defaultRules = defaultRules,
+                    screeningRole = screeningRole,
+                    blockLog = blockLog,
+                )
+            }
         }
     }
 }
