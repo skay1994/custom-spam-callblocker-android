@@ -56,6 +56,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
@@ -87,6 +89,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -116,6 +119,10 @@ import kotlinx.coroutines.launch
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
+@Composable
+private fun flatListItemColors(): ListItemColors =
+    ListItemDefaults.colors(containerColor = Color.Transparent)
+
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
     RuleKind.PREFIX,
@@ -370,6 +377,8 @@ private fun HomeScreen(
                 )
             }
 
+            item(key = "home-divider") { HorizontalDivider() }
+
             item(key = "summary") {
                 Text(
                     text = header,
@@ -389,7 +398,10 @@ private fun HomeScreen(
             when {
                 uiState.rules.isEmpty() -> item(key = "empty") { EmptyRulesItem() }
                 displayedRules.isEmpty() -> item(key = "empty-filtered") {
-                    ListItem(headlineContent = { Text(stringResource(R.string.empty_filtered_rules)) })
+                    ListItem(
+                        colors = flatListItemColors(),
+                        headlineContent = { Text(stringResource(R.string.empty_filtered_rules)) },
+                    )
                 }
                 else -> items(displayedRules, key = { rule -> rule.id }) { rule ->
                     RuleCard(
@@ -424,6 +436,7 @@ private fun BlockLogScreen(
         if (latest.isEmpty()) {
             item(key = "block-log-empty") {
                 ListItem(
+                    colors = flatListItemColors(),
                     leadingContent = {
                         Icon(
                             imageVector = Icons.Default.Notifications,
@@ -437,6 +450,7 @@ private fun BlockLogScreen(
         } else {
             item(key = "block-log-header") {
                 ListItem(
+                    colors = flatListItemColors(),
                     headlineContent = { Text(stringResource(R.string.block_log_title)) },
                     supportingContent = { Text(stringResource(R.string.block_log_support)) },
                     trailingContent = {
@@ -516,6 +530,7 @@ private fun BlockLogRow(
     }
 
     ListItem(
+        colors = flatListItemColors(),
         headlineContent = {
             Text(
                 text = PhoneNumberFormatter.forDisplay(entry.number),
@@ -586,6 +601,7 @@ private fun SettingsScreen(
                 null
             }
             ListItem(
+                colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.settings_notify_title)) },
                 supportingContent = denied,
                 trailingContent = {
@@ -618,6 +634,7 @@ private fun SettingsScreen(
                 { Text(stringResource(R.string.settings_system_color_support)) }
             }
             ListItem(
+                colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.settings_system_color_title)) },
                 supportingContent = support,
                 trailingContent = {
@@ -653,6 +670,7 @@ private fun SettingsScreen(
         item(key = "settings-dialer") {
             ListItem(
                 modifier = Modifier.clickable(role = Role.Button, onClick = onOpenDialer),
+                colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.open_dialer)) },
                 trailingContent = {
                     Icon(
@@ -670,6 +688,7 @@ private fun SettingsScreen(
         }
         item(key = "settings-about-app") {
             ListItem(
+                colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.app_name)) },
                 supportingContent = {
                     Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
@@ -677,7 +696,10 @@ private fun SettingsScreen(
             )
         }
         item(key = "settings-about-privacy") {
-            ListItem(headlineContent = { Text(stringResource(R.string.settings_about_privacy)) })
+            ListItem(
+                colors = flatListItemColors(),
+                headlineContent = { Text(stringResource(R.string.settings_about_privacy)) },
+            )
         }
     }
 }
@@ -769,6 +791,7 @@ private fun ScreeningRoleCard(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ListItem(
+            colors = flatListItemColors(),
             headlineContent = {
                 Text(
                     stringResource(
@@ -800,6 +823,7 @@ private fun ProtectionCard(
     onProtectionChange: (Boolean) -> Unit,
 ) {
     ListItem(
+        colors = flatListItemColors(),
         headlineContent = { Text(stringResource(R.string.protection_title)) },
         supportingContent = {
             Column {
@@ -833,7 +857,8 @@ private fun RuleCard(
 
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
-            overlineContent = { Text(stringResource(ruleTypeLabel(rule.kind))) },
+        colors = flatListItemColors(),
+        overlineContent = { Text(stringResource(ruleTypeLabel(rule.kind))) },
             headlineContent = {
                 Text(
                     if (rule.kind == RuleKind.INTERNATIONAL) {
@@ -872,6 +897,7 @@ private fun RuleCard(
 @Composable
 private fun EmptyRulesItem() {
     ListItem(
+        colors = flatListItemColors(),
         headlineContent = { Text(stringResource(R.string.empty_rules_title)) },
         supportingContent = { Text(stringResource(R.string.empty_rules_body)) },
     )
@@ -1118,6 +1144,7 @@ private fun RuleModelItem(
 ) {
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        colors = flatListItemColors(),
         headlineContent = { Text(title) },
         supportingContent = { Text(stringResource(R.string.model_create_support)) },
         trailingContent = {
