@@ -28,4 +28,12 @@ class DefaultRules(private val prefixDescription: String) {
         action = FilterAction.BLOCK,
         kind = RuleKind.INTERNATIONAL,
     )
+
+    fun notInContacts(id: String, description: String): FilterRule = FilterRule(
+        id = id,
+        pattern = "",
+        action = FilterAction.BLOCK,
+        kind = RuleKind.NOT_IN_CONTACTS,
+        description = FilterRule.normalizeDescription(description),
+    )
 }

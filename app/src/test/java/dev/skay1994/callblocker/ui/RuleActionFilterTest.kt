@@ -15,13 +15,28 @@ class RuleActionFilterTest {
     private val rules = listOf(blockOne, allowOne, blockTwo)
 
     @Test
-    fun `all keeps the same rule instances`() {
-        val filtered = rulesForFilter(rules, RuleActionFilter.ALL)
+    fun `all shows allow rules first and keeps creation order inside each group`() {
+        val allowTwo = FilterRule(id = "allow-2", pattern = "5511*", action = FilterAction.ALLOW)
+        val filtered = rulesForFilter(rules + allowTwo, RuleActionFilter.ALL)
 
-        assertEquals(rules.size, filtered.size)
-        assertSame(blockOne, filtered[0])
-        assertSame(allowOne, filtered[1])
-        assertSame(blockTwo, filtered[2])
+        assertEquals(4, filtered.size)
+        assertSame(allowOne, filtered[0])
+        assertSame(allowTwo, filtered[1])
+        assertSame(blockOne, filtered[2])
+        assertSame(blockTwo, filtered[3])
+    }
+
+    @Test
+    fun `block and allow chips keep the creation order`() {
+        val allowTwo = FilterRule(id = "allow-2", pattern = "5511*", action = FilterAction.ALLOW)
+
+        val blocks = rulesForFilter(rules, RuleActionFilter.BLOCK)
+        val allows = rulesForFilter(rules + allowTwo, RuleActionFilter.ALLOW)
+
+        assertSame(blockOne, blocks[0])
+        assertSame(blockTwo, blocks[1])
+        assertSame(allowOne, allows[0])
+        assertSame(allowTwo, allows[1])
     }
 
     @Test

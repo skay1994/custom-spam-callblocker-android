@@ -68,6 +68,7 @@ class CallFilterViewModel(
     private val settingsRepository: SettingsRepository,
     private val dynamicColorAvailable: Boolean,
     private val permitDescription: String,
+    private val notInContactsDescription: String,
     scope: CoroutineScope? = null,
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -97,6 +98,8 @@ class CallFilterViewModel(
     private val telemarketingKey =
         RuleKey.of(RuleKind.PREFIX, DefaultFilters.TELEMARKETING_PATTERN, FilterAction.BLOCK)
     private val internationalKey = RuleKey.of(RuleKind.INTERNATIONAL, "", FilterAction.BLOCK)
+    private val notInContactsKey =
+        RuleKey.of(RuleKind.NOT_IN_CONTACTS, "", FilterAction.BLOCK)
 
     private val ruleState: StateFlow<RuleStoreState> = repository.state
         .onEach { loaded.value = true }
@@ -217,6 +220,12 @@ class CallFilterViewModel(
             },
             internationalModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == internationalKey
+            },
+            notInContactsModelAvailable = state.rules.none { rule ->
+                RuleKey.of(rule) == notInContactsKey
+            },
+            hasNotInContactsBlock = state.rules.any { rule ->
+                rule.kind == RuleKind.NOT_IN_CONTACTS && rule.action == FilterAction.BLOCK
             },
             exportSheetVisible = currentOverlay.exportSheetVisible,
             pendingImport = currentOverlay.pendingImport,
@@ -384,6 +393,20 @@ class CallFilterViewModel(
         if (exists) return
 
         createRules(listOf(defaultRules.international(UUID.randomUUID().toString())))
+    }
+
+    fun addNotInContactsModel() {
+        val exists = ruleState.value.rules.any { rule -> RuleKey.of(rule) == notInContactsKey }
+        if (exists) return
+
+        createRules(
+            listOf(
+                defaultRules.notInContacts(
+                    id = UUID.randomUUID().toString(),
+                    description = notInContactsDescription,
+                ),
+            ),
+        )
     }
 
     fun submitDraft() {
@@ -711,6 +734,7 @@ class CallFilterViewModel(
             settingsRepository: SettingsRepository,
             dynamicColorAvailable: Boolean,
             permitDescription: String,
+            notInContactsDescription: String,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CallFilterViewModel(
@@ -722,6 +746,7 @@ class CallFilterViewModel(
                     settingsRepository = settingsRepository,
                     dynamicColorAvailable = dynamicColorAvailable,
                     permitDescription = permitDescription,
+                    notInContactsDescription = notInContactsDescription,
                 )
             }
         }

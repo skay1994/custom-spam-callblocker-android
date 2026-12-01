@@ -23,7 +23,7 @@ object RulePatternCodec {
             RuleKind.DDD -> dddCanonical(trimmed)
             RuleKind.PREFIX -> prefixCanonical(trimmed)
             RuleKind.PATTERN -> patternCanonical(trimmed)
-            RuleKind.INTERNATIONAL -> ""
+            RuleKind.INTERNATIONAL, RuleKind.NOT_IN_CONTACTS -> ""
         }
     }
 
@@ -32,7 +32,7 @@ object RulePatternCodec {
      * migra o formato legado, que não começa com 55.
      */
     fun fromStored(pattern: String, kind: RuleKind): String? {
-        if (kind == RuleKind.INTERNATIONAL) return ""
+        if (kind == RuleKind.INTERNATIONAL || kind == RuleKind.NOT_IN_CONTACTS) return ""
         if (!WildcardPattern.isValid(pattern)) return null
 
         return when (kind) {
@@ -42,7 +42,7 @@ object RulePatternCodec {
                 patternCanonical(pattern)
             }
             RuleKind.DDD, RuleKind.PREFIX -> fromNational(toNational(pattern, kind), kind) ?: pattern
-            RuleKind.INTERNATIONAL -> ""
+            RuleKind.INTERNATIONAL, RuleKind.NOT_IN_CONTACTS -> ""
         }
     }
 
@@ -50,7 +50,7 @@ object RulePatternCodec {
     fun toNational(pattern: String, kind: RuleKind): String = when (kind) {
         RuleKind.DDD, RuleKind.PREFIX -> pattern.removeSuffix(WILDCARD).removePrefix(COUNTRY_CODE)
         RuleKind.PATTERN -> pattern.removePrefix(COUNTRY_CODE)
-        RuleKind.INTERNATIONAL -> ""
+        RuleKind.INTERNATIONAL, RuleKind.NOT_IN_CONTACTS -> ""
     }
 
     private fun dddCanonical(input: String): String? {

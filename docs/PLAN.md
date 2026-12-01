@@ -12,7 +12,9 @@
 - Todo padrão é guardado no formato canônico **E.164 sem `+`**: `55` + número nacional.
   `*` funciona como curinga de dígitos: `553198333*` bloqueia todo número que começa
   com esses dígitos depois do código do país.
-- **Permitir vence bloquear.** Sem correspondência, a chamada passa.
+- **Permitir vence bloquear.** Sem correspondência, a chamada passa. A tela Início repete a
+  regra abaixo de "Filtros" e, com um filtro "Fora da agenda" de bloqueio, complementa que ele
+  bloqueia toda chamada que não é de contato.
 - Chave única de **pausa** da proteção, sem confirmação e sem prazo para reativar.
 - Exporta e importa **por partes** (tudo, só configuração ou só registro) em JSON, e importa
   listas simples (`.txt`, um padrão por linha).
@@ -58,7 +60,9 @@
    (`4003…`, `4004…`) nunca caem no filtro Internacional.
 4. Decisão: proteção pausada → permitir; número sem dígitos → permitir; regra **permitir**
    que casa → permitir; regra **bloquear** que casa → bloquear; nada casou → permitir.
-   Regras de padrão só valem para números brasileiros; a regra Internacional casa o resto.
+   Regras de padrão só valem para números brasileiros; a regra Internacional casa o resto;
+   "Fora da agenda" casa qualquer número com dígitos, brasileiro ou estrangeiro (número sem
+   dígitos continua permitido).
 5. **Fail-open**: exceção, timeout ou estado indisponível responde permitindo; a resposta é
    única, sai da corrotina de decisão e um watchdog de 4 s garante o limite de 5 s.
 6. Bloqueio usa `setDisallowCall(true)` + `setRejectCall(true)`, mantendo o log de chamadas
@@ -69,9 +73,13 @@
    permissão de notificações do sistema.
 8. Contatos não chegam ao serviço (o próprio Android os exclui), então não é preciso permissão de contatos.
 9. Filtros ficam persistidos no aparelho (DataStore) e são criados/editados na tela **Início**
-   (FAB + modal). O modal de criação tem modelos de um toque ("Telemarketing (prefixo 0303)"
-   e "Chamadas internacionais") para recriar filtros apagados por engano; o que já existe não
-   aparece. Chips "Todos / Bloquear / Permitir" filtram a lista sem alterar os dados.
+   (FAB + modal). O modal de criação tem modelos de um toque ("Telemarketing (prefixo 0303)",
+   "Chamadas internacionais" e "Fora da agenda" — este último não vem instalado) para recriar
+   filtros apagados por engano; o que já existe não aparece. Chips "Todos / Bloquear / Permitir"
+   filtram a lista sem alterar os dados; em "Todos" as regras Permitir aparecem antes das
+   Bloquear, preservando a ordem de criação dentro de cada grupo (só apresentação). Cada linha
+   recebe um fundo leve pela ação (errorContainer a 15% para Bloquear; par de sucesso verde do
+   tema, também a 15%, para Permitir), fixo no claro/escuro e fora do accent.
 10. Na tela **Bloqueios**, "Permitir este número" cria um filtro ALLOW com padrão exato
     (`5531983334444`, sem `*`), `kind = PATTERN` e descrição "Permitido pelo registro"; o
     snackbar "Número liberado" tem **Desfazer**, que remove exatamente essa regra. Se o número
@@ -122,7 +130,8 @@
 - Filtros gravados por versões anteriores são migrados na leitura do armazenamento (e na
   importação de JSON), preservando id, kind, ação e descrição: `0303*` vira
   `550303*` e `11*` vira `5511*`.
-- `kind`: `PATTERN`, `DDD`, `PREFIX` ou `INTERNATIONAL` (internacional não tem padrão).
+- `kind`: `PATTERN`, `DDD`, `PREFIX`, `INTERNATIONAL` ou `NOT_IN_CONTACTS`
+  (internacional e fora da agenda não têm padrão, `pattern: ""`).
   JSON antigo sem `kind` é lido como `PATTERN`.
 - `action`: `BLOCK` ou `ALLOW`.
 - `description`: rótulo livre opcional (até 80 caracteres); não participa da decisão nem da

@@ -58,4 +58,11 @@ class RuleDraftParserTest {
         assertEquals(listOf(""), RuleDraftParser.parse(RuleKind.INTERNATIONAL, ""))
         assertTrue(RuleDraftParser.isValid(RuleKind.INTERNATIONAL, "qualquer coisa"))
     }
+
+    @Test
+    fun `not in contacts needs no input and always has an empty pattern`() {
+        assertEquals(listOf(""), RuleDraftParser.parse(RuleKind.NOT_IN_CONTACTS, ""))
+        assertEquals("", RuleDraftParser.parseSingle(RuleKind.NOT_IN_CONTACTS, "qualquer coisa"))
+        assertTrue(RuleDraftParser.isValidSingle(RuleKind.NOT_IN_CONTACTS, ""))
+    }
 }

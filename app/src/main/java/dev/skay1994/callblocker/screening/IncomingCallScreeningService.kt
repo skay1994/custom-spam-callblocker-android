@@ -16,6 +16,7 @@ import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
+import dev.skay1994.callblocker.domain.RuleKind
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +130,10 @@ class IncomingCallScreeningService : CallScreeningService() {
         val filterLabel = BlockFilterLabel.of(
             description = outcome.rule.description,
             pattern = outcome.rule.pattern,
-            internationalLabel = getString(R.string.rule_international_title),
+            emptyPatternLabel = when (outcome.rule.kind) {
+                RuleKind.NOT_IN_CONTACTS -> getString(R.string.rule_not_in_contacts_title)
+                else -> getString(R.string.rule_international_title)
+            },
         )
 
         // Escopo de vida do processo: notificação e log sobrevivem ao onDestroy. A notificação

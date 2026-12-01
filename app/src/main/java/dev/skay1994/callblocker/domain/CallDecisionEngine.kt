@@ -22,6 +22,9 @@ object CallDecisionEngine {
     }
 
     private fun FilterRule.matches(number: NormalizedNumber, e164Digits: String): Boolean = when (kind) {
+        // Chega ao serviço o que o Android não entregou da agenda; vale para qualquer número
+        // com dígitos, brasileiro ou não.
+        RuleKind.NOT_IN_CONTACTS -> true
         RuleKind.INTERNATIONAL -> !number.isBrazilian
         else -> number.isBrazilian && PatternCache.of(pattern)?.matches(e164Digits) == true
     }

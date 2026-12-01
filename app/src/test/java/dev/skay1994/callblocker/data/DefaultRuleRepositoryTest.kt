@@ -471,6 +471,31 @@ class DefaultRuleRepositoryTest {
     }
 
     @Test
+    fun `import accepts not in contacts and canonicalizes any pattern to empty`() = runBlocking {
+        val repository = repository()
+
+        val result = repository.importDocument(
+            """
+            {
+              "version": 2,
+              "kind": "SETTINGS",
+              "settings": {
+                "filters": [
+                  {"id":"a","pattern":"5511*","action":"BLOCK","kind":"NOT_IN_CONTACTS"}
+                ]
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertTrue(result is FilterImportResult.Imported)
+        val rule = repository.state.first().rules.single()
+        assertEquals("", rule.pattern)
+        assertEquals(RuleKind.NOT_IN_CONTACTS, rule.kind)
+        assertEquals(FilterAction.BLOCK, rule.action)
+    }
+
+    @Test
     fun `import accepts the international kind without a pattern`() = runBlocking {
         val repository = repository()
 

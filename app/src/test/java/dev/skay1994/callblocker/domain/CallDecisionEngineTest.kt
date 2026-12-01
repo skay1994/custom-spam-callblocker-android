@@ -240,6 +240,74 @@ class CallDecisionEngineTest {
     }
 
     @Test
+    fun `not in contacts blocks brazilian foreign and numbers without ddd`() {
+        val notInContacts = FilterRule(
+            id = "not-in-contacts",
+            pattern = "",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.NOT_IN_CONTACTS,
+        )
+        val numbers = listOf(
+            "31983334444",
+            "+55 31 98333-4444",
+            "+1 415 555 0100",
+            "40031234",
+        )
+
+        numbers.forEach { rawNumber ->
+            val decision = CallDecisionEngine.decide(
+                number = PhoneNumberNormalizer.normalize(rawNumber),
+                protectionEnabled = true,
+                rules = listOf(notInContacts),
+            )
+
+            assertEquals(rawNumber, FilterAction.BLOCK, decision.action)
+            assertEquals(rawNumber, notInContacts, decision.matchedRule)
+        }
+    }
+
+    @Test
+    fun `not in contacts never blocks a number without digits`() {
+        val notInContacts = FilterRule(
+            id = "not-in-contacts",
+            pattern = "",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.NOT_IN_CONTACTS,
+        )
+
+        val decision = CallDecisionEngine.decide(
+            number = PhoneNumberNormalizer.normalize("sem número"),
+            protectionEnabled = true,
+            rules = listOf(notInContacts),
+        )
+
+        assertEquals(FilterAction.ALLOW, decision.action)
+        assertNull(decision.matchedRule)
+    }
+
+    @Test
+    fun `allow wins over not in contacts regardless of order`() {
+        val notInContacts = FilterRule(
+            id = "not-in-contacts",
+            pattern = "",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.NOT_IN_CONTACTS,
+        )
+        val allow = allowRule("5531983334444", id = "allow-exact")
+        val callNumber = PhoneNumberNormalizer.normalize("+55 31 98333-4444")
+
+        listOf(
+            listOf(notInContacts, allow),
+            listOf(allow, notInContacts),
+        ).forEach { rules ->
+            val decision = CallDecisionEngine.decide(callNumber, protectionEnabled = true, rules = rules)
+
+            assertEquals(FilterAction.ALLOW, decision.action)
+            assertEquals(allow, decision.matchedRule)
+        }
+    }
+
+    @Test
     fun `allow of ddd fifty five does not allow another area code`() {
         val allowFiftyFive = allowRule("5555*", id = "ddd-55", kind = RuleKind.DDD)
         val blockThirtyOne = blockRule("5531*", id = "ddd-31", kind = RuleKind.DDD)

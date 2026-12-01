@@ -133,6 +133,7 @@ import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.ui.theme.roles
+import dev.skay1994.callblocker.ui.theme.successColors
 import kotlinx.coroutines.launch
 
 private const val CONTENT_BOTTOM_PADDING = 96
@@ -161,6 +162,7 @@ private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
     RuleKind.PREFIX,
     RuleKind.INTERNATIONAL,
+    RuleKind.NOT_IN_CONTACTS,
     RuleKind.PATTERN,
 )
 
@@ -378,6 +380,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 action = uiState.draftAction,
                 telemarketingModelAvailable = uiState.telemarketingModelAvailable,
                 internationalModelAvailable = uiState.internationalModelAvailable,
+                notInContactsModelAvailable = uiState.notInContactsModelAvailable,
                 onKindChange = viewModel::onDraftKindChange,
                 onInputChange = viewModel::onDraftInputChange,
                 onDescriptionChange = viewModel::onDraftDescriptionChange,
@@ -387,6 +390,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 onDelete = viewModel::deleteEditingRule,
                 onTelemarketingModel = viewModel::addTelemarketingModel,
                 onInternationalModel = viewModel::addInternationalModel,
+                onNotInContactsModel = viewModel::addNotInContactsModel,
             )
         }
     }
@@ -452,12 +456,28 @@ private fun HomeScreen(
             item(key = "home-divider") { HorizontalDivider() }
 
             item(key = "summary") {
-                Text(
-                    text = header,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = header,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.rules_priority),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (uiState.hasNotInContactsBlock) {
+                        Text(
+                            text = stringResource(R.string.rules_priority_not_in_contacts),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
             item(key = "filters") {
@@ -604,7 +624,10 @@ private fun BlockLogRow(
     val filterLabel = BlockFilterLabel.of(
         description = entry.description,
         pattern = entry.pattern,
-        internationalLabel = stringResource(R.string.rule_international_title),
+        emptyPatternLabel = when (entry.kind) {
+            RuleKind.NOT_IN_CONTACTS -> stringResource(R.string.rule_not_in_contacts_title)
+            else -> stringResource(R.string.rule_international_title)
+        },
     )
     val action: (@Composable () -> Unit)? = if (!isAllowableNumber(entry.number)) {
         null
@@ -1130,10 +1153,15 @@ private fun RuleCard(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
     }
+    val tint = filterRowTint(
+        action = rule.action,
+        errorContainer = MaterialTheme.colorScheme.errorContainer,
+        successContainer = MaterialTheme.successColors.container,
+    )
 
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
-        colors = flatListItemColors(),
+        colors = ListItemDefaults.colors(containerColor = tint.applied()),
         overlineContent = {
             Text(
                 text = stringResource(ruleTypeLabel(rule.kind)),
@@ -1142,10 +1170,10 @@ private fun RuleCard(
         },
         headlineContent = {
             Text(
-                text = if (rule.kind == RuleKind.INTERNATIONAL) {
-                    stringResource(R.string.rule_international_title)
-                } else {
-                    rule.pattern
+                text = when (rule.kind) {
+                    RuleKind.INTERNATIONAL -> stringResource(R.string.rule_international_title)
+                    RuleKind.NOT_IN_CONTACTS -> stringResource(R.string.rule_not_in_contacts_title)
+                    else -> rule.pattern
                 },
                 color = labelColor,
             )
@@ -1203,6 +1231,7 @@ private fun RuleSheet(
     action: FilterAction,
     telemarketingModelAvailable: Boolean,
     internationalModelAvailable: Boolean,
+    notInContactsModelAvailable: Boolean,
     onKindChange: (RuleKind) -> Unit,
     onInputChange: (String) -> Unit,
     onDescriptionChange: (String) -> Unit,
@@ -1212,6 +1241,7 @@ private fun RuleSheet(
     onDelete: () -> Unit,
     onTelemarketingModel: () -> Unit,
     onInternationalModel: () -> Unit,
+    onNotInContactsModel: () -> Unit,
 ) {
     val isValid = if (isEditing) {
         RuleDraftParser.isValidSingle(kind, input)
@@ -1236,7 +1266,8 @@ private fun RuleSheet(
             style = MaterialTheme.typography.titleLarge,
         )
 
-        val showModels = !isEditing && (telemarketingModelAvailable || internationalModelAvailable)
+        val showModels = !isEditing &&
+            (telemarketingModelAvailable || internationalModelAvailable || notInContactsModelAvailable)
         if (showModels) {
             Text(
                 text = stringResource(R.string.models_title),
@@ -1252,6 +1283,13 @@ private fun RuleSheet(
                 RuleModelItem(
                     title = stringResource(R.string.model_international_title),
                     onClick = onInternationalModel,
+                )
+            }
+            if (notInContactsModelAvailable) {
+                RuleModelItem(
+                    title = stringResource(R.string.model_not_in_contacts_title),
+                    support = stringResource(R.string.model_not_in_contacts_support),
+                    onClick = onNotInContactsModel,
                 )
             }
             HorizontalDivider()
@@ -1336,7 +1374,7 @@ private fun RuleSheet(
                 isValid = isValid,
                 onSubmit = onSubmit,
             )
-            RuleKind.INTERNATIONAL -> Unit
+            RuleKind.INTERNATIONAL, RuleKind.NOT_IN_CONTACTS -> Unit
         }
 
         OutlinedTextField(
@@ -1426,13 +1464,14 @@ private fun RuleSheet(
 @Composable
 private fun RuleModelItem(
     title: String,
+    support: String = stringResource(R.string.model_create_support),
     onClick: () -> Unit,
 ) {
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
         colors = flatListItemColors(),
         headlineContent = { Text(title) },
-        supportingContent = { Text(stringResource(R.string.model_create_support)) },
+        supportingContent = { Text(support) },
         trailingContent = {
             Text(
                 text = stringResource(R.string.model_restore),
@@ -1475,6 +1514,7 @@ private fun kindOptionLabel(kind: RuleKind): String = stringResource(
         RuleKind.DDD -> R.string.builder_kind_ddd
         RuleKind.PREFIX -> R.string.builder_kind_prefix
         RuleKind.INTERNATIONAL -> R.string.builder_kind_international
+        RuleKind.NOT_IN_CONTACTS -> R.string.builder_kind_not_in_contacts
         RuleKind.PATTERN -> R.string.builder_kind_pattern
     },
 )
@@ -1484,6 +1524,7 @@ private fun kindHelp(kind: RuleKind): Int = when (kind) {
     RuleKind.DDD -> R.string.builder_help_ddd
     RuleKind.PREFIX -> R.string.builder_help_prefix
     RuleKind.INTERNATIONAL -> R.string.builder_help_international
+    RuleKind.NOT_IN_CONTACTS -> R.string.builder_help_not_in_contacts
     RuleKind.PATTERN -> R.string.builder_help_pattern
 }
 
@@ -1492,5 +1533,6 @@ private fun ruleTypeLabel(kind: RuleKind): Int = when (kind) {
     RuleKind.DDD -> R.string.rule_type_ddd
     RuleKind.PREFIX -> R.string.rule_type_prefix
     RuleKind.INTERNATIONAL -> R.string.rule_type_international
+    RuleKind.NOT_IN_CONTACTS -> R.string.rule_type_not_in_contacts
     RuleKind.PATTERN -> R.string.rule_type_pattern
 }

@@ -169,6 +169,24 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `not in contacts rule round trips with an empty pattern`() {
+        val notInContacts = FilterRule(
+            id = "not-in-contacts",
+            pattern = "",
+            action = FilterAction.BLOCK,
+            kind = RuleKind.NOT_IN_CONTACTS,
+        )
+        val envelope = BackupEnvelope(
+            kind = BackupKind.SETTINGS,
+            settings = BackupSettings(filters = listOf(notInContacts)),
+        )
+
+        val decoded = decode(BackupCodec.encode(envelope)).backup
+
+        assertEquals(listOf(notInContacts), decoded.settings?.filters)
+    }
+
+    @Test
     fun `each kind has its own export file name`() {
         assertEquals("bloqueio-tudo.json", BackupKind.ALL.fileName())
         assertEquals("bloqueio-config.json", BackupKind.SETTINGS.fileName())
