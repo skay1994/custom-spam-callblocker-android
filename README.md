@@ -28,10 +28,16 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 164 testes JVM |
+| Testes | JUnit 4 — 188 testes JVM |
 
-APK debug: ~31 MB. Manifest **sem permissões de usuário** (só a permissão do próprio serviço de
-triagem, exigida pelo Android).
+APK debug: ~31 MB. Permissões:
+
+| Permissão | Onde | Para quê |
+|---|---|---|
+| `POST_NOTIFICATIONS` | app (usuário, Android 13+) | mostrar a notificação de chamada bloqueada |
+| `BIND_SCREENING_SERVICE` | serviço | permitir que o Android entregue as chamadas à triagem |
+
+Nada de contatos, SMS, histórico, telefonia ou internet.
 
 ## O que faz
 
@@ -44,7 +50,12 @@ triagem, exigida pelo Android).
 - Chave única de **pausa** da proteção, com efeito imediato e sem confirmação.
 - Importa/exporta filtros em JSON e importa listas `.txt` (um padrão por linha).
 - Modelos de um toque para recriar os filtros padrão apagados por engano.
-- Registro local dos últimos bloqueios.
+- **Três telas** no menu lateral: Início, Bloqueios e Configurações.
+- **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
+  padrão) e o horário; dá para limpar com confirmação.
+- **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações.
+- **Configurações**: ligar/desligar a notificação e escolher entre a **cor do sistema** (Material
+  You) e a paleta neutra do app; "Sobre" mostra a versão e "Nenhum dado sai do aparelho".
 
 ## O que **não** faz
 
@@ -52,9 +63,20 @@ triagem, exigida pelo Android).
   `DIRECTION_INCOMING`).
 - Não acessa contatos: o Android não entrega à triagem as chamadas de quem está na sua agenda.
 - Não acessa SMS, histórico de chamadas, localização, microfone ou câmera.
+- Não pede permissão de telefonia: "Abrir telefone" só usa `ACTION_DIAL`.
 - Não usa internet: não há permissão de rede e nada é enviado para servidor.
 - Não consulta API durante a chamada — a decisão é local.
 - Não filtra chamadas com identificador oculto/restrito: o Android não as entrega ao serviço.
+
+## Telas
+
+O menu lateral (hambúrguer na barra superior) alterna entre:
+
+- **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
+  criar (com Importar/Exportar/Abrir telefone no menu de três pontos).
+- **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
+  botão **Limpar** com confirmação.
+- **Configurações**: notificação de bloqueio, cor do sistema e "Sobre".
 
 ## Como um filtro é criado
 
@@ -115,6 +137,8 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 - **Papel do sistema:** o bloqueio só acontece com o app escolhido em *Configurações → Apps →
   Apps padrão → Identificador de chamadas e spam*. A tela mostra esse estado e tem o botão para
   ativar.
+- **Notificação:** no Android 13+ ela só aparece com a permissão de notificações concedida. Se for
+  negada, a chave continua ligada e a tela de Configurações avisa que o sistema bloqueou o aviso.
 
 ## Como construir
 
@@ -122,7 +146,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 164 testes
+./gradlew testDebugUnitTest    # 188 testes
 ./gradlew lintDebug
 ```
 
@@ -138,8 +162,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 app/src/main/java/dev/skay1994/callblocker/
   domain/      regras, normalização de número, decisão, padrões com curinga
   data/        DataStore, codecs JSON, importação/exportação, filtros padrão
-  screening/   serviço de triagem e verificação do papel do Android
-  ui/          tela única Compose, ViewModel e tema Material 3
+  screening/   serviço de triagem, notificação e verificação do papel do Android
+  ui/          telas Compose (Início/Bloqueios/Configurações), ViewModel e tema Material 3
 docs/PLAN.md   plano do produto: o que faz, o que não faz, como faz
 ```
 
@@ -148,7 +172,8 @@ docs/PLAN.md   plano do produto: o que faz, o que não faz, como faz
 - Sem permissão de internet; nenhum número sai do aparelho.
 - `allowBackup="false"`: filtros e histórico não entram no backup do sistema.
 - Nenhum contato, SMS ou histórico de chamadas é lido.
-- O registro de bloqueios guarda apenas número, padrão que decidiu e horário, localmente.
+- O registro de bloqueios guarda apenas número, padrão que decidiu, descrição/tipo do filtro e
+  horário, localmente.
 
 ## Licença
 

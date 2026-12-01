@@ -5,13 +5,16 @@ import android.os.Looper
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DataStoreBlockLog
 import dev.skay1994.callblocker.data.DataStoreRuleStorage
+import dev.skay1994.callblocker.data.DataStoreSettingsRepository
 import dev.skay1994.callblocker.data.DefaultRuleRepository
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.RuleRepository
+import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +47,10 @@ class IncomingCallScreeningService : CallScreeningService() {
     }
 
     private val blockLog: BlockLog by lazy { DataStoreBlockLog(applicationContext) }
+
+    private val settingsRepository: SettingsRepository by lazy {
+        DataStoreSettingsRepository(applicationContext)
+    }
 
     override fun onScreenCall(callDetails: Call.Details) {
         val responded = AtomicBoolean(false)
@@ -83,7 +90,7 @@ class IncomingCallScreeningService : CallScreeningService() {
             respond(outcome)
 
             if (outcome is ScreeningOutcome.Block) {
-                logBlock(rawNumber, outcome)
+                handleBlock(rawNumber, outcome)
             }
         }
     }
@@ -97,18 +104,31 @@ class IncomingCallScreeningService : CallScreeningService() {
         super.onDestroy()
     }
 
-    private fun logBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
+    private fun handleBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
         val number = PhoneNumberNormalizer.normalize(rawNumber.orEmpty()).e164Digits ?: return
         val entry = BlockLogEntry(
             number = number,
             pattern = outcome.rule.pattern,
             blockedAt = System.currentTimeMillis(),
+            description = outcome.rule.description,
+            kind = outcome.rule.kind,
         )
+        val filterLabel = outcome.rule.description
+            ?: outcome.rule.pattern.takeIf { pattern -> pattern.isNotEmpty() }
+            ?: getString(R.string.rule_international_title)
 
-        // Escopo de vida do processo: o log sobrevive ao onDestroy sem bloquear a resposta.
+        // Escopo de vida do processo: log e notificação sobrevivem ao onDestroy sem
+        // bloquear a resposta ao Telecom.
         logScope.launch {
+            val settings = runCatching { settingsRepository.settings.first() }
+                .getOrDefault(AppSettings())
+
             runCatching {
                 withTimeout(LOG_TIMEOUT_MS) { blockLog.record(entry) }
+            }
+
+            if (settings.notifyBlockedCalls) {
+                runCatching { BlockNotifier.publish(applicationContext, entry, filterLabel) }
             }
         }
     }

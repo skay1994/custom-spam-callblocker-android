@@ -3,6 +3,11 @@
     <string name="app_name">Bloqueio Pessoal</string>
     <string name="more_actions">Mais opções</string>
     <string name="open_dialer">Abrir telefone</string>
+    <string name="open_menu">Abrir menu</string>
+
+    <string name="screen_home">Início</string>
+    <string name="screen_blocks">Bloqueios</string>
+    <string name="screen_settings">Configurações</string>
 
     <string name="screening_role_active">Triagem liberada</string>
     <string name="screening_role_inactive">O Android precisa liberar a triagem para bloquear chamadas.</string>
@@ -12,8 +17,27 @@
     <string name="block_log_title">Bloqueios recentes</string>
     <string name="block_log_support">Últimos bloqueios registrados neste aparelho.</string>
     <string name="block_log_empty">Nenhum bloqueio registrado.</string>
+    <string name="block_log_empty_support">Os bloqueios aparecem aqui quando acontecem.</string>
     <string name="block_log_clear">Limpar</string>
-    <string name="block_log_entry">%1$s • %2$s</string>
+    <string name="block_log_clear_title">Limpar bloqueios?</string>
+    <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
+    <string name="block_log_clear_confirm">Limpar</string>
+    <string name="block_log_filter_and_time">Filtro: %1$s • %2$s</string>
+
+    <string name="settings_section_notifications">Notificações</string>
+    <string name="settings_notify_title">Notificar chamadas bloqueadas</string>
+    <string name="settings_notify_denied">O Android bloqueou as notificações deste app. A chave fica ligada, mas nada será exibido.</string>
+    <string name="settings_section_appearance">Aparência</string>
+    <string name="settings_system_color_title">Usar a cor do sistema</string>
+    <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
+    <string name="settings_section_about">Sobre</string>
+    <string name="settings_about_version">Versão %1$s</string>
+    <string name="settings_about_privacy">Nenhum dado sai do aparelho.</string>
+
+    <string name="notification_channel_name">Bloqueios</string>
+    <string name="notification_channel_description">Avisos de chamadas bloqueadas</string>
+    <string name="notification_blocked_title">Chamada bloqueada</string>
+    <string name="notification_blocked_text">%1$s • %2$s</string>
 
     <string name="protection_active">Proteção ativa</string>
     <string name="protection_paused">Proteção pausada</string>

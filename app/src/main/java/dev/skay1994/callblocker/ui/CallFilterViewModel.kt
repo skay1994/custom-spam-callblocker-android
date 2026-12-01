@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultFilters
@@ -22,6 +23,7 @@ import dev.skay1994.callblocker.data.RuleImportLimits
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
+import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
@@ -49,6 +51,8 @@ class CallFilterViewModel(
     private val defaultRules: DefaultRules,
     private val screeningRole: ScreeningRoleChecker,
     private val blockLog: BlockLog,
+    private val settingsRepository: SettingsRepository,
+    private val dynamicColorAvailable: Boolean,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -68,6 +72,7 @@ class CallFilterViewModel(
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
     private val roleState = MutableStateFlow(RoleState())
+    private val screen = MutableStateFlow(Screen.HOME)
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -87,27 +92,56 @@ class CallFilterViewModel(
         val held: Boolean = false,
     )
 
-    private data class Chrome(
+    private data class Frame(
         val loaded: Boolean = false,
-        val sheet: SheetDraft = SheetDraft(),
-        val scrollSignal: Long = 0L,
-        val role: RoleState = RoleState(),
+        val screen: Screen = Screen.HOME,
+    )
+
+    private data class SettingsUi(
+        val notifyBlockedCalls: Boolean = true,
+        val useSystemColor: Boolean = true,
         val blocks: List<BlockLogEntry> = emptyList(),
     )
 
+    private data class Chrome(
+        val frame: Frame = Frame(),
+        val sheet: SheetDraft = SheetDraft(),
+        val scrollSignal: Long = 0L,
+        val role: RoleState = RoleState(),
+        val settings: SettingsUi = SettingsUi(),
+    )
+
+    private val settingsState: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
+        scope = coroutineScope,
+        started = SharingStarted.Eagerly,
+        initialValue = AppSettings(),
+    )
+
+    private val frame: Flow<Frame> = combine(loaded, screen) { isLoaded, current ->
+        Frame(loaded = isLoaded, screen = current)
+    }
+
+    private val settingsUi: Flow<SettingsUi> = combine(settingsState, blockLog.entries) { settings, blocks ->
+        SettingsUi(
+            notifyBlockedCalls = settings.notifyBlockedCalls,
+            useSystemColor = settings.useSystemColor,
+            blocks = blocks,
+        )
+    }
+
     private val chrome: Flow<Chrome> = combine(
-        loaded,
+        frame,
         sheet,
         scrollToEndSignal,
         roleState,
-        blockLog.entries,
-    ) { isLoaded, draft, scrollSignal, role, blocks ->
+        settingsUi,
+    ) { currentFrame, draft, scrollSignal, role, settings ->
         Chrome(
-            loaded = isLoaded,
+            frame = currentFrame,
             sheet = draft,
             scrollSignal = scrollSignal,
             role = role,
-            blocks = blocks,
+            settings = settings,
         )
     }
 
@@ -117,7 +151,8 @@ class CallFilterViewModel(
         message,
     ) { state, current, currentMessage ->
         CallFilterUiState(
-            isLoading = !current.loaded,
+            isLoading = !current.frame.loaded,
+            currentScreen = current.frame.screen,
             protectionEnabled = state.protectionEnabled,
             rules = state.rules,
             sheetVisible = current.sheet.visible,
@@ -129,7 +164,10 @@ class CallFilterViewModel(
             scrollToEndSignal = current.scrollSignal,
             screeningRoleAvailable = current.role.available,
             screeningRoleHeld = current.role.held,
-            recentBlocks = current.blocks,
+            recentBlocks = current.settings.blocks,
+            notifyBlockedCalls = current.settings.notifyBlockedCalls,
+            useSystemColor = current.settings.useSystemColor,
+            systemColorAvailable = dynamicColorAvailable,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
             },
@@ -152,6 +190,24 @@ class CallFilterViewModel(
                 .collect { corrupted ->
                     if (corrupted) postText(R.string.snackbar_storage_corrupted)
                 }
+        }
+    }
+
+    fun onSelectScreen(screen: Screen) {
+        this.screen.value = screen
+    }
+
+    fun onNotifyBlockedCallsChange(enabled: Boolean) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setNotifyBlockedCalls(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onUseSystemColorChange(enabled: Boolean) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setUseSystemColor(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 
@@ -430,6 +486,8 @@ class CallFilterViewModel(
             defaultRules: DefaultRules,
             screeningRole: ScreeningRoleChecker,
             blockLog: BlockLog,
+            settingsRepository: SettingsRepository,
+            dynamicColorAvailable: Boolean,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CallFilterViewModel(
@@ -438,6 +496,8 @@ class CallFilterViewModel(
                     defaultRules = defaultRules,
                     screeningRole = screeningRole,
                     blockLog = blockLog,
+                    settingsRepository = settingsRepository,
+                    dynamicColorAvailable = dynamicColorAvailable,
                 )
             }
         }

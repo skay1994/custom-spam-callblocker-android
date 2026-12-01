@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.data
 
+import dev.skay1994.callblocker.domain.RuleKind
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
@@ -8,6 +9,8 @@ data class BlockLogEntry(
     val number: String,
     val pattern: String,
     val blockedAt: Long,
+    val description: String? = null,
+    val kind: RuleKind? = null,
 )
 
 interface BlockLog {

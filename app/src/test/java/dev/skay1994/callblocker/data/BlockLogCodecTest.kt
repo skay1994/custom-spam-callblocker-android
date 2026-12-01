@@ -1,6 +1,8 @@
 package dev.skay1994.callblocker.data
 
+import dev.skay1994.callblocker.domain.RuleKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,44 @@ class BlockLogCodecTest {
         )
 
         assertEquals(entries, BlockLogCodec.decode(BlockLogCodec.encode(entries)))
+    }
+
+    @Test
+    fun `new metadata round trips`() {
+        val entries = listOf(
+            BlockLogEntry(
+                number = "5531983334444",
+                pattern = "553198333*",
+                blockedAt = 10L,
+                description = "Trabalho",
+                kind = RuleKind.DDD,
+            ),
+        )
+
+        assertEquals(entries, BlockLogCodec.decode(BlockLogCodec.encode(entries)))
+    }
+
+    @Test
+    fun `legacy entry without metadata is read`() {
+        val legacy = """[{"number":"5511983334444","pattern":"553198333*","blockedAt":5}]"""
+
+        val entry = BlockLogCodec.decode(legacy).single()
+
+        assertEquals("5511983334444", entry.number)
+        assertEquals("553198333*", entry.pattern)
+        assertNull(entry.description)
+        assertNull(entry.kind)
+    }
+
+    @Test
+    fun `encode is idempotent`() {
+        val entries = listOf(
+            BlockLogEntry("5531983334444", "553198333*", 10L, description = "Trabalho", kind = RuleKind.DDD),
+        )
+
+        val encoded = BlockLogCodec.encode(entries)
+
+        assertEquals(encoded, BlockLogCodec.encode(BlockLogCodec.decode(encoded)))
     }
 
     @Test

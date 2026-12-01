@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.ui
 import android.content.Intent
 import android.net.Uri
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
@@ -13,6 +14,7 @@ import dev.skay1994.callblocker.data.RuleAddResult
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
+import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
@@ -95,6 +97,28 @@ class CallFilterViewModelTest {
         }
     }
 
+    private class FakeSettingsRepository(
+        initial: AppSettings = AppSettings(),
+    ) : SettingsRepository {
+
+        private val state = MutableStateFlow(initial)
+
+        override val settings: Flow<AppSettings> = state
+
+        var notifySet: Boolean? = null
+        var systemColorSet: Boolean? = null
+
+        override suspend fun setNotifyBlockedCalls(enabled: Boolean) {
+            notifySet = enabled
+            state.value = state.value.copy(notifyBlockedCalls = enabled)
+        }
+
+        override suspend fun setUseSystemColor(enabled: Boolean) {
+            systemColorSet = enabled
+            state.value = state.value.copy(useSystemColor = enabled)
+        }
+    }
+
     private class FakeDocumentIO(
         private val content: DocumentContent = DocumentContent.Unreadable,
     ) : DocumentIO {
@@ -143,12 +167,16 @@ class CallFilterViewModelTest {
         defaultRules: DefaultRules = DefaultRules(DEFAULT_DESCRIPTION),
         screeningRole: ScreeningRoleChecker = FakeScreeningRole(),
         blockLog: BlockLog = FakeBlockLog(),
+        settingsRepository: SettingsRepository = FakeSettingsRepository(),
+        dynamicColorAvailable: Boolean = true,
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
         defaultRules = defaultRules,
         screeningRole = screeningRole,
         blockLog = blockLog,
+        settingsRepository = settingsRepository,
+        dynamicColorAvailable = dynamicColorAvailable,
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -230,6 +258,60 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `navigation changes the current screen`() {
+        val viewModel = viewModel()
+
+        assertEquals(Screen.HOME, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        assertEquals(Screen.BLOCKS, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.SETTINGS)
+        assertEquals(Screen.SETTINGS, viewModel.uiState.value.currentScreen)
+
+        viewModel.onSelectScreen(Screen.HOME)
+        assertEquals(Screen.HOME, viewModel.uiState.value.currentScreen)
+    }
+
+    @Test
+    fun `settings start with notifications and system color enabled`() {
+        val viewModel = viewModel()
+
+        assertTrue(viewModel.uiState.value.notifyBlockedCalls)
+        assertTrue(viewModel.uiState.value.useSystemColor)
+        assertTrue(viewModel.uiState.value.systemColorAvailable)
+    }
+
+    @Test
+    fun `notification setting is persisted`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onNotifyBlockedCallsChange(false)
+
+        assertEquals(false, settings.notifySet)
+        assertFalse(viewModel.uiState.value.notifyBlockedCalls)
+    }
+
+    @Test
+    fun `system color setting is persisted`() {
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(settingsRepository = settings)
+
+        viewModel.onUseSystemColorChange(false)
+
+        assertEquals(false, settings.systemColorSet)
+        assertFalse(viewModel.uiState.value.useSystemColor)
+    }
+
+    @Test
+    fun `system color availability is exposed`() {
+        val viewModel = viewModel(dynamicColorAvailable = false)
+
+        assertFalse(viewModel.uiState.value.systemColorAvailable)
     }
 
     @Test
