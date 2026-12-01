@@ -1159,53 +1159,59 @@ private fun RuleCard(
         successContainer = MaterialTheme.successColors.container,
     )
 
-    ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
-        colors = ListItemDefaults.colors(containerColor = tint.applied()),
-        overlineContent = {
-            Text(
-                text = stringResource(ruleTypeLabel(rule.kind)),
-                color = supportColor,
-            )
-        },
-        headlineContent = {
-            Text(
-                text = when (rule.kind) {
-                    RuleKind.INTERNATIONAL -> stringResource(R.string.rule_international_title)
-                    RuleKind.NOT_IN_CONTACTS -> stringResource(R.string.rule_not_in_contacts_title)
-                    else -> rule.pattern
-                },
-                color = labelColor,
-            )
-        },
-        supportingContent = {
-            Column {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = tint.applied(),
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onEdit),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            overlineContent = {
                 Text(
-                    text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = stringResource(ruleTypeLabel(rule.kind)),
                     color = supportColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
-                if (origin != null) {
+            },
+            headlineContent = {
+                Text(
+                    text = when (rule.kind) {
+                        RuleKind.INTERNATIONAL -> stringResource(R.string.rule_international_title)
+                        RuleKind.NOT_IN_CONTACTS -> stringResource(R.string.rule_not_in_contacts_title)
+                        else -> rule.pattern
+                    },
+                    color = labelColor,
+                )
+            },
+            supportingContent = {
+                Column {
                     Text(
-                        text = stringResource(R.string.rule_source_label, origin),
+                        text = RulePresentation.supporting(actionLabel, rule.description, supportingTemplate),
                         style = MaterialTheme.typography.bodySmall,
                         color = supportColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (origin != null) {
+                        Text(
+                            text = stringResource(R.string.rule_source_label, origin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = supportColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-            }
-        },
-        trailingContent = {
-            Switch(
-                checked = rule.enabled,
-                onCheckedChange = onEnabledChange,
-                colors = if (protectionEnabled) baseSwitchColors() else pausedRuleSwitchColors(),
-            )
-        },
-    )
+            },
+            trailingContent = {
+                Switch(
+                    checked = rule.enabled,
+                    onCheckedChange = onEnabledChange,
+                    colors = if (protectionEnabled) baseSwitchColors() else pausedRuleSwitchColors(),
+                )
+            },
+        )
+    }
 }
 
 @Composable
