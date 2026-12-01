@@ -67,8 +67,7 @@ class CallFilterViewModel(
     private val sheet = MutableStateFlow(SheetDraft())
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
-    private val screeningRoleHeld = MutableStateFlow(false)
-    private val screeningRoleAvailable = MutableStateFlow(false)
+    private val roleState = MutableStateFlow(RoleState())
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -95,11 +94,6 @@ class CallFilterViewModel(
         val role: RoleState = RoleState(),
         val blocks: List<BlockLogEntry> = emptyList(),
     )
-
-    private val roleState: Flow<RoleState> = combine(
-        screeningRoleAvailable,
-        screeningRoleHeld,
-    ) { available, held -> RoleState(available = available, held = held) }
 
     private val chrome: Flow<Chrome> = combine(
         loaded,
@@ -164,9 +158,8 @@ class CallFilterViewModel(
     fun refreshScreeningRole() {
         coroutineScope.launch {
             val available = runCatching { screeningRole.isAvailable() }.getOrDefault(false)
-            screeningRoleAvailable.value = available
-            screeningRoleHeld.value = available &&
-                runCatching { screeningRole.isHeld() }.getOrDefault(false)
+            val held = available && runCatching { screeningRole.isHeld() }.getOrDefault(false)
+            roleState.value = RoleState(available = available, held = held)
         }
     }
 

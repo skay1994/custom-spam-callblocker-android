@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -231,9 +233,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                         roleAvailable = uiState.screeningRoleAvailable,
                         roleHeld = uiState.screeningRoleHeld,
                         onActivate = {
-                            runCatching {
-                                viewModel.requestScreeningRoleIntent()?.let(roleRequestLauncher::launch)
-                            }
+                            viewModel.requestScreeningRoleIntent()?.let(roleRequestLauncher::launch)
                         },
                     )
                 }
@@ -266,12 +266,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel) {
                     }
                 }
 
-                item(key = "block-log") {
-                    BlockLogSection(
-                        blocks = uiState.recentBlocks,
-                        onClear = viewModel::clearBlockLog,
-                    )
-                }
+                blockLogItems(
+                    blocks = uiState.recentBlocks,
+                    onClear = viewModel::clearBlockLog,
+                )
             }
         }
     }
@@ -378,12 +376,11 @@ private fun ProtectionCard(
     }
 }
 
-@Composable
-private fun BlockLogSection(
+private fun LazyListScope.blockLogItems(
     blocks: List<BlockLogEntry>,
     onClear: () -> Unit,
 ) {
-    val latest = remember(blocks) { blocks.asReversed() }
+    val latest = blocks.asReversed()
     val trailing: (@Composable () -> Unit)? = if (latest.isEmpty()) {
         null
     } else {
@@ -394,7 +391,7 @@ private fun BlockLogSection(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item(key = "block-log-header") {
         ListItem(
             headlineContent = { Text(stringResource(R.string.block_log_title)) },
             supportingContent = {
@@ -406,20 +403,24 @@ private fun BlockLogSection(
             },
             trailingContent = trailing,
         )
-        latest.forEach { entry ->
-            ListItem(
-                headlineContent = { Text(entry.number) },
-                supportingContent = {
-                    Text(
-                        stringResource(
-                            R.string.block_log_entry,
-                            entry.pattern,
-                            DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
-                        ),
-                    )
-                },
-            )
-        }
+    }
+
+    itemsIndexed(
+        items = latest,
+        key = { index, entry -> "block-${entry.blockedAt}-${entry.number}-$index" },
+    ) { _, entry ->
+        ListItem(
+            headlineContent = { Text(entry.number) },
+            supportingContent = {
+                Text(
+                    stringResource(
+                        R.string.block_log_entry,
+                        entry.pattern,
+                        DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                    ),
+                )
+            },
+        )
     }
 }
 

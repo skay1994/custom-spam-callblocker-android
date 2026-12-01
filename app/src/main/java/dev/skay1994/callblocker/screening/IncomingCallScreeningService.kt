@@ -30,6 +30,7 @@ class IncomingCallScreeningService : CallScreeningService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val watchdogs = mutableSetOf<Runnable>()
 
     private val repository: RuleRepository by lazy {
         DefaultRuleRepository(
@@ -38,17 +39,36 @@ class IncomingCallScreeningService : CallScreeningService() {
         )
     }
 
+    private val coordinator: ScreeningCoordinator by lazy {
+        ScreeningCoordinator(snapshot = { repository.state.first() })
+    }
+
     private val blockLog: BlockLog by lazy { DataStoreBlockLog(applicationContext) }
 
     override fun onScreenCall(callDetails: Call.Details) {
         val responded = AtomicBoolean(false)
+        lateinit var watchdog: Runnable
+
         val respond: (ScreeningOutcome) -> Unit = { outcome ->
             if (responded.compareAndSet(false, true)) {
+                mainHandler.removeCallbacks(watchdog)
+                synchronized(watchdogs) { watchdogs -= watchdog }
                 runCatching { respondToCall(callDetails, responseFor(outcome)) }
             }
         }
 
-        val watchdog = Runnable { respond(ScreeningOutcome.Allow) }
+        watchdog = Runnable {
+            synchronized(watchdogs) { watchdogs -= watchdog }
+            respond(ScreeningOutcome.Allow)
+        }
+
+        // Saída/desconhecida respondem na hora, sem carregar regras nem tocar no DataStore.
+        if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) {
+            respond(ScreeningOutcome.Allow)
+            return
+        }
+
+        synchronized(watchdogs) { watchdogs += watchdog }
         mainHandler.postDelayed(watchdog, RESPONSE_DEADLINE_MS)
 
         val rawNumber = runCatching {
@@ -59,14 +79,8 @@ class IncomingCallScreeningService : CallScreeningService() {
         }.getOrNull()
 
         serviceScope.launch {
-            val outcome = runCatching {
-                withTimeout(STATE_TIMEOUT_MS) {
-                    planCall(callDetails.callDirection, rawNumber)
-                }
-            }.getOrDefault(ScreeningOutcome.Allow)
-
+            val outcome = coordinator.decide(callDetails.callDirection, rawNumber)
             respond(outcome)
-            mainHandler.removeCallbacks(watchdog)
 
             if (outcome is ScreeningOutcome.Block) {
                 logBlock(rawNumber, outcome)
@@ -75,27 +89,26 @@ class IncomingCallScreeningService : CallScreeningService() {
     }
 
     override fun onDestroy() {
+        synchronized(watchdogs) {
+            watchdogs.forEach { watchdog -> mainHandler.removeCallbacks(watchdog) }
+            watchdogs.clear()
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
 
-    private suspend fun planCall(direction: Int, rawNumber: String?): ScreeningOutcome {
-        val snapshot = repository.state.first()
-        return ScreeningRequest.plan(direction, rawNumber, snapshot)
-    }
-
     private fun logBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
         val number = PhoneNumberNormalizer.normalize(rawNumber.orEmpty()).e164Digits ?: return
+        val entry = BlockLogEntry(
+            number = number,
+            pattern = outcome.rule.pattern,
+            blockedAt = System.currentTimeMillis(),
+        )
 
-        serviceScope.launch {
+        // Escopo de vida do processo: o log sobrevive ao onDestroy sem bloquear a resposta.
+        logScope.launch {
             runCatching {
-                blockLog.record(
-                    BlockLogEntry(
-                        number = number,
-                        pattern = outcome.rule.pattern,
-                        blockedAt = System.currentTimeMillis(),
-                    ),
-                )
+                withTimeout(LOG_TIMEOUT_MS) { blockLog.record(entry) }
             }
         }
     }
@@ -111,7 +124,9 @@ class IncomingCallScreeningService : CallScreeningService() {
     }
 
     private companion object {
-        const val STATE_TIMEOUT_MS = 2_000L
         const val RESPONSE_DEADLINE_MS = 4_000L
+        const val LOG_TIMEOUT_MS = 1_000L
+
+        val logScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
