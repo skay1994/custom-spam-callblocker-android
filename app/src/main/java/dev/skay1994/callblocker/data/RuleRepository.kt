@@ -21,18 +21,18 @@ sealed interface RuleUpdateResult {
     data object NotFound : RuleUpdateResult
 }
 
-sealed interface JsonImportResult {
+sealed interface FilterImportResult {
     data class Imported(
         val ruleCount: Int,
         val discardedRules: Int,
         val duplicateRules: Int,
-    ) : JsonImportResult
+    ) : FilterImportResult
 
-    data object Invalid : JsonImportResult
+    data object Invalid : FilterImportResult
 
-    data object UnsupportedVersion : JsonImportResult
+    data object UnsupportedVersion : FilterImportResult
 
-    data object TooManyRules : JsonImportResult
+    data object TooManyRules : FilterImportResult
 }
 
 interface RuleRepository {
@@ -48,6 +48,5 @@ interface RuleRepository {
     suspend fun setEnabled(ruleId: String, enabled: Boolean)
     suspend fun setProtectionEnabled(enabled: Boolean)
     suspend fun replaceAll(rules: List<FilterRule>, protectionEnabled: Boolean)
-    suspend fun exportJson(): String
-    suspend fun importJson(json: String): JsonImportResult
+    suspend fun importFilters(filters: List<FilterRule>, protectionEnabled: Boolean?): FilterImportResult
 }

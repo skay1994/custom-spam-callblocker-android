@@ -25,14 +25,7 @@ object RuleJsonCodec {
         ignoreUnknownKeys = true
     }
 
-    private val exportJson = Json {
-        encodeDefaults = true
-        prettyPrint = true
-    }
-
     fun encodeStorage(backup: FilterBackup): String = storageJson.encodeToString(backup)
-
-    fun encodeExport(backup: FilterBackup): String = exportJson.encodeToString(backup)
 
     fun decodeBackup(json: String): FilterBackup? =
         runCatching { storageJson.decodeFromString<FilterBackup>(json) }.getOrNull()

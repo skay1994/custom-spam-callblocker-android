@@ -3,10 +3,8 @@ package dev.skay1994.callblocker.data
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RulePatternCodec
-import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class DefaultRuleRepository(
@@ -102,37 +100,27 @@ class DefaultRuleRepository(
         }
     }
 
-    override suspend fun exportJson(): String {
-        val current = state.first()
-        return RuleJsonCodec.encodeExport(
-            FilterBackup(
-                version = FilterBackup.CURRENT_VERSION,
-                exportedAt = Instant.now().toString(),
-                protectionEnabled = current.protectionEnabled,
-                filters = current.rules,
-            ),
-        )
-    }
+    override suspend fun importFilters(
+        filters: List<FilterRule>,
+        protectionEnabled: Boolean?,
+    ): FilterImportResult {
+        if (filters.size > RuleImportLimits.MAX_RULES) return FilterImportResult.TooManyRules
 
-    override suspend fun importJson(json: String): JsonImportResult {
-        val document = RuleJsonCodec.decodeDocument(json) ?: return JsonImportResult.Invalid
-        if (document.version > FilterBackup.CURRENT_VERSION) return JsonImportResult.UnsupportedVersion
-        if (document.filters.size > RuleImportLimits.MAX_RULES) return JsonImportResult.TooManyRules
-
-        val imported = document.filters.mapNotNull { rule -> canonicalize(rule) }
-        val discardedRules = document.filters.size - imported.size
+        val imported = filters.mapNotNull { rule -> canonicalize(rule) }
+        val discardedRules = filters.size - imported.size
         val uniqueRules = imported.distinctBy { rule -> RuleKey.of(rule) }
         val duplicateRules = imported.size - uniqueRules.size
-        if (uniqueRules.isEmpty()) return JsonImportResult.Invalid
+        // Uma lista com regras, mas sem nenhuma válida, é um arquivo inválido e não apaga nada.
+        if (filters.isNotEmpty() && uniqueRules.isEmpty()) return FilterImportResult.Invalid
 
         storage.edit { current ->
             FilterBackup(
-                protectionEnabled = document.protectionEnabled
+                protectionEnabled = protectionEnabled
                     ?: (current ?: defaultBackup()).protectionEnabled,
                 filters = uniqueRules,
             )
         }
-        return JsonImportResult.Imported(
+        return FilterImportResult.Imported(
             ruleCount = uniqueRules.size,
             discardedRules = discardedRules,
             duplicateRules = duplicateRules,

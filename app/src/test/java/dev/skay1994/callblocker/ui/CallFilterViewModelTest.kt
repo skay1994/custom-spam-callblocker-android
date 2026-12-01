@@ -4,12 +4,16 @@ import android.content.Intent
 import android.net.Uri
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.AppSettings
+import dev.skay1994.callblocker.data.BackupCodec
+import dev.skay1994.callblocker.data.BackupDecodeResult
+import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLog
+import dev.skay1994.callblocker.data.BlockLogCodec
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
-import dev.skay1994.callblocker.data.JsonImportResult
+import dev.skay1994.callblocker.data.FilterImportResult
 import dev.skay1994.callblocker.data.RuleAddResult
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
@@ -27,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -47,12 +52,13 @@ class CallFilterViewModelTest {
 
         override val state: Flow<RuleStoreState> = stateFlow
 
-        var importedJson: String? = null
+        var importedFilters: List<FilterRule>? = null
+        var importedProtection: Boolean? = null
         var addedRules: List<FilterRule>? = null
         var updatedRule: FilterRule? = null
         var removedId: String? = null
         val removedIds = mutableListOf<String>()
-        var importResult: JsonImportResult = JsonImportResult.Imported(1, 0, 0)
+        var importResult: FilterImportResult = FilterImportResult.Imported(1, 0, 0)
         var addResult: RuleAddResult = RuleAddResult(added = 1, duplicates = 0)
         var updateResult: RuleUpdateResult = RuleUpdateResult.Updated
         var failure: Throwable? = null
@@ -93,11 +99,13 @@ class CallFilterViewModelTest {
             failure?.let { throw it }
         }
 
-        override suspend fun exportJson(): String = "{}"
-
-        override suspend fun importJson(json: String): JsonImportResult {
+        override suspend fun importFilters(
+            filters: List<FilterRule>,
+            protectionEnabled: Boolean?,
+        ): FilterImportResult {
             failure?.let { throw it }
-            importedJson = json
+            importedFilters = filters
+            importedProtection = protectionEnabled
             return importResult
         }
     }
@@ -161,9 +169,15 @@ class CallFilterViewModelTest {
         override val entries: Flow<List<BlockLogEntry>> = flow
 
         var cleared = false
+        var replaced: List<BlockLogEntry>? = null
 
         override suspend fun record(entry: BlockLogEntry) {
             flow.value = flow.value + entry
+        }
+
+        override suspend fun replace(entries: List<BlockLogEntry>) {
+            replaced = entries
+            flow.value = entries
         }
 
         override suspend fun clear() {
@@ -908,29 +922,180 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `json document is routed to importJson`() {
+    fun `settings document waits for confirmation before applying anything`() {
         val repository = FakeRuleRepository()
-        repository.importResult = JsonImportResult.Imported(ruleCount = 3, discardedRules = 0, duplicateRules = 0)
-        val viewModel = viewModel(repository)
+        val settings = FakeSettingsRepository(initial = AppSettings(useSystemColor = true, accentColor = AccentColor.GRAY))
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(repository, blockLog = blockLog, settingsRepository = settings)
 
-        viewModel.importContent("""{"version":1,"protectionEnabled":true,"filters":[]}""")
+        viewModel.importContent(
+            """
+            {
+              "version": 2,
+              "kind": "SETTINGS",
+              "settings": {
+                "filters": [{"id":"a","pattern":"5511*","action":"BLOCK"}],
+                "protectionEnabled": false,
+                "notifyBlockedCalls": false,
+                "useSystemColor": false,
+                "accentColor": "TEAL"
+              }
+            }
+            """.trimIndent(),
+        )
 
-        assertNotNull(repository.importedJson)
+        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+        assertNull(repository.importedFilters)
         assertNull(repository.addedRules)
-        val message = viewModel.uiState.value.message
-        assertEquals(3, (message as UiMessage.Quantity).quantity)
-        assertEquals(R.plurals.imported_filters, message.textResId)
+        assertNull(blockLog.replaced)
+
+        viewModel.confirmImport()
+
+        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
+        assertEquals(false, repository.importedProtection)
+        assertEquals(false, settings.notifySet)
+        assertEquals(false, settings.systemColorSet)
+        assertEquals(AccentColor.TEAL, settings.accentSet)
+        assertNull(blockLog.replaced)
+        assertEquals(
+            R.string.snackbar_import_done,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test
-    fun `array document is routed to importJson`() {
+    fun `log document applies only the block log`() {
+        val repository = FakeRuleRepository()
+        val settings = FakeSettingsRepository()
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(repository, blockLog = blockLog, settingsRepository = settings)
+
+        viewModel.importContent(
+            """
+            {
+              "version": 2,
+              "kind": "LOG",
+              "blockLog": [
+                {"number":"5531983334444","pattern":"553198333*","blockedAt":10,"id":"b1"},
+                {"number":"5511983334444","pattern":"551198333*","blockedAt":20,"id":"b2"}
+              ]
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals(BackupKind.LOG, viewModel.uiState.value.pendingImportKind)
+        assertEquals(BackupKind.LOG, viewModel.uiState.value.pendingImportKind)
+
+        viewModel.confirmImport()
+
+        assertEquals(listOf("b1", "b2"), blockLog.replaced?.map { entry -> entry.id })
+        assertNull(repository.importedFilters)
+        assertNull(settings.notifySet)
+        assertNull(settings.accentSet)
+    }
+
+    @Test
+    fun `imported log keeps the fifty most recent entries`() {
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(blockLog = blockLog)
+        val entries = (1..60).joinToString(",") { index ->
+            "{\"number\":\"55\",\"pattern\":\"55*\",\"blockedAt\":" + index + ",\"id\":\"b" + index + "\"}"
+        }
+
+        viewModel.importContent(
+            "{\"version\":2,\"kind\":\"LOG\",\"blockLog\":[" + entries + "]}",
+        )
+        viewModel.confirmImport()
+
+        val ids = blockLog.replaced?.map { entry -> entry.id }.orEmpty()
+        assertEquals(BlockLogCodec.MAX_ENTRIES, ids.size)
+        assertEquals("b11", ids.first())
+        assertEquals("b60", ids.last())
+    }
+
+    @Test
+    fun `cancel discards the pending import`() {
+        val repository = FakeRuleRepository()
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(repository, blockLog = blockLog)
+
+        viewModel.importContent(
+            """{"version":2,"kind":"LOG","blockLog":[{"number":"55","pattern":"55*","blockedAt":1}]}""",
+        )
+        viewModel.cancelImport()
+
+        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(blockLog.replaced)
+        assertNull(repository.importedFilters)
+    }
+
+    @Test
+    fun `v1 document is imported as settings without touching preferences`() {
+        val repository = FakeRuleRepository()
+        val settings = FakeSettingsRepository()
+        val viewModel = viewModel(repository, settingsRepository = settings)
+
+        viewModel.importContent(
+            """{"version":1,"protectionEnabled":false,"filters":[{"id":"a","pattern":"5511*","action":"BLOCK"}]}""",
+        )
+
+        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+
+        viewModel.confirmImport()
+
+        assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
+        assertEquals(false, repository.importedProtection)
+        assertNull(settings.notifySet)
+        assertNull(settings.systemColorSet)
+        assertNull(settings.accentSet)
+    }
+
+    @Test
+    fun `array document is imported as legacy settings`() {
         val repository = FakeRuleRepository()
         val viewModel = viewModel(repository)
 
         viewModel.importContent("""[{"id":"a","pattern":"5511*","action":"BLOCK"}]""")
 
-        assertNotNull(repository.importedJson)
+        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+        viewModel.confirmImport()
+
+        assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
         assertNull(repository.addedRules)
+    }
+
+    @Test
+    fun `every section is applied for an all document`() {
+        val repository = FakeRuleRepository()
+        val settings = FakeSettingsRepository()
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(repository, blockLog = blockLog, settingsRepository = settings)
+
+        viewModel.importContent(
+            """
+            {
+              "version": 2,
+              "kind": "ALL",
+              "settings": {
+                "filters": [{"id":"a","pattern":"5511*","action":"BLOCK"}],
+                "protectionEnabled": true,
+                "notifyBlockedCalls": false,
+                "useSystemColor": true,
+                "accentColor": "BLUE"
+              },
+              "blockLog": [{"number":"55","pattern":"55*","blockedAt":1,"id":"b1"}]
+            }
+            """.trimIndent(),
+        )
+
+        viewModel.confirmImport()
+
+        assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
+        assertEquals(false, settings.notifySet)
+        assertEquals(true, settings.systemColorSet)
+        assertEquals(AccentColor.BLUE, settings.accentSet)
+        assertEquals(listOf("b1"), blockLog.replaced?.map { entry -> entry.id })
     }
 
     @Test
@@ -942,7 +1107,7 @@ class CallFilterViewModelTest {
         viewModel.importContent("# lista\n0303*\n3199*\n31a\n")
 
         assertEquals(listOf("550303*", "553199*"), repository.addedRules?.map { it.pattern })
-        assertNull(repository.importedJson)
+        assertNull(repository.importedFilters)
         val message = viewModel.uiState.value.message as UiMessage.Text
         assertEquals(R.string.snackbar_text_import, message.textResId)
         assertEquals(listOf<Any>(2, 1, 1), message.args)
@@ -951,12 +1116,15 @@ class CallFilterViewModelTest {
     @Test
     fun `invalid json reports an invalid file and keeps the rules`() {
         val repository = FakeRuleRepository()
-        repository.importResult = JsonImportResult.Invalid
-        val viewModel = viewModel(repository)
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(repository, blockLog = blockLog)
 
         viewModel.importContent("{ não é json }")
 
         assertEquals(R.string.snackbar_invalid_file, (viewModel.uiState.value.message as UiMessage.Text).textResId)
+        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(repository.importedFilters)
+        assertNull(blockLog.replaced)
     }
 
     @Test
@@ -973,29 +1141,113 @@ class CallFilterViewModelTest {
     @Test
     fun `newer document version reports unsupported version`() {
         val repository = FakeRuleRepository()
-        repository.importResult = JsonImportResult.UnsupportedVersion
         val viewModel = viewModel(repository)
 
-        viewModel.importContent("""{"version":99,"filters":[]}""")
+        viewModel.importContent("""{"version":3,"kind":"SETTINGS","settings":{"filters":[]}}""")
 
         assertEquals(
             R.string.snackbar_unsupported_version,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
+        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(repository.importedFilters)
     }
 
     @Test
     fun `too many imported rules report their own message`() {
         val repository = FakeRuleRepository()
-        repository.importResult = JsonImportResult.TooManyRules
         val viewModel = viewModel(repository)
+        val filters = (1..5001).joinToString(",") {
+            """{"id":"x","pattern":"5511*","action":"BLOCK"}"""
+        }
 
-        viewModel.importContent("""{"version":1,"filters":[]}""")
+        viewModel.importContent(
+            "{\"version\":2,\"kind\":\"SETTINGS\",\"settings\":{\"filters\":[" + filters + "]}}",
+        )
 
         assertEquals(
             R.string.snackbar_too_many_rules,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
+        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(repository.importedFilters)
+    }
+
+    private fun blockEntry(id: String = "block-1") = BlockLogEntry(
+        number = "5531983334444",
+        pattern = "553198333*",
+        blockedAt = 1_700_000_000_000,
+        description = "Telemarketing",
+        kind = RuleKind.PREFIX,
+        id = id,
+    )
+
+    private fun exportedBackup(viewModel: CallFilterViewModel, kind: BackupKind) =
+        (BackupCodec.decode(runBlocking { viewModel.exportDocument(kind) }) as BackupDecodeResult.Success).backup
+
+    @Test
+    fun `export all writes settings and the block log`() {
+        val settings = FakeSettingsRepository(
+            AppSettings(notifyBlockedCalls = false, useSystemColor = false, accentColor = AccentColor.TEAL),
+        )
+        val viewModel = viewModel(
+            blockLog = FakeBlockLog(listOf(blockEntry())),
+            settingsRepository = settings,
+        )
+
+        val backup = exportedBackup(viewModel, BackupKind.ALL)
+        assertEquals(BackupKind.ALL, backup.kind)
+        assertEquals(2, backup.settings?.filters?.size)
+        assertEquals(true, backup.settings?.protectionEnabled)
+        assertEquals(false, backup.settings?.notifyBlockedCalls)
+        assertEquals(false, backup.settings?.useSystemColor)
+        assertEquals("TEAL", backup.settings?.accentColor)
+        assertEquals(listOf("block-1"), backup.blockLog?.map { entry -> entry.id })
+    }
+
+    @Test
+    fun `export settings leaves the block log out`() {
+        val viewModel = viewModel(
+            blockLog = FakeBlockLog(listOf(blockEntry())),
+        )
+
+        val backup = exportedBackup(viewModel, BackupKind.SETTINGS)
+        assertEquals(BackupKind.SETTINGS, backup.kind)
+        assertNotNull(backup.settings)
+        assertNull(backup.blockLog)
+    }
+
+    @Test
+    fun `export log leaves the settings out`() {
+        val viewModel = viewModel(
+            blockLog = FakeBlockLog(listOf(blockEntry(), blockEntry(id = "block-2"))),
+        )
+
+        val backup = exportedBackup(viewModel, BackupKind.LOG)
+        assertEquals(BackupKind.LOG, backup.kind)
+        assertNull(backup.settings)
+        assertEquals(listOf("block-1", "block-2"), backup.blockLog?.map { entry -> entry.id })
+    }
+
+    @Test
+    fun `export keeps at most fifty blocks`() {
+        val entries = (1..60).map { index -> blockEntry(id = "block-" + index) }
+        val viewModel = viewModel(blockLog = FakeBlockLog(entries))
+
+        val ids = exportedBackup(viewModel, BackupKind.LOG).blockLog?.map { entry -> entry.id }.orEmpty()
+        assertEquals(BlockLogCodec.MAX_ENTRIES, ids.size)
+        assertEquals("block-60", ids.last())
+    }
+
+    @Test
+    fun `export sheet visibility is exposed and can be dismissed`() {
+        val viewModel = viewModel()
+
+        viewModel.onOpenExportSheet()
+        assertTrue(viewModel.uiState.value.exportSheetVisible)
+
+        viewModel.onDismissExportSheet()
+        assertFalse(viewModel.uiState.value.exportSheetVisible)
     }
 
     @Test

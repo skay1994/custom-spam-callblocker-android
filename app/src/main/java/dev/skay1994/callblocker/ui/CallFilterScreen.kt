@@ -117,7 +117,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.skay1994.callblocker.BuildConfig
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.fileName
 import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.FilterAction
@@ -130,7 +132,6 @@ import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.ui.theme.roles
 import kotlinx.coroutines.launch
 
-private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 @Composable
@@ -169,6 +170,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
     var actionFilter by rememberSaveable { mutableStateOf(RuleActionFilter.ALL) }
+    var pendingExportKind by remember { mutableStateOf<BackupKind?>(null) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -179,7 +181,9 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri != null) viewModel.exportTo(uri)
+        val kind = pendingExportKind
+        pendingExportKind = null
+        if (uri != null && kind != null) viewModel.exportTo(uri, kind)
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -318,11 +322,44 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
                     onAccentColorChange = viewModel::onAccentColorChange,
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
-                    onExport = { exportLauncher.launch(EXPORT_FILE_NAME) },
+                    onExport = viewModel::onOpenExportSheet,
                     onOpenDialer = { openDialer(context) },
                 )
             }
         }
+    }
+
+    if (uiState.exportSheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::onDismissExportSheet,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ExportSheet(
+                onSelect = { kind ->
+                    pendingExportKind = kind
+                    exportLauncher.launch(kind.fileName())
+                    viewModel.onDismissExportSheet()
+                },
+            )
+        }
+    }
+
+    uiState.pendingImportKind?.let { kind ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImport,
+            title = { Text(stringResource(R.string.import_dialog_title)) },
+            text = { Text(stringResource(importDialogMessage(kind))) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmImport) {
+                    Text(stringResource(R.string.import_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelImport) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (uiState.sheetVisible) {
@@ -772,6 +809,53 @@ private fun SettingsScreen(
             )
         }
     }
+}
+
+@StringRes
+private fun importDialogMessage(kind: BackupKind): Int = when (kind) {
+    BackupKind.ALL -> R.string.import_dialog_all
+    BackupKind.SETTINGS -> R.string.import_dialog_settings
+    BackupKind.LOG -> R.string.import_dialog_log
+}
+
+@Composable
+private fun ExportSheet(onSelect: (BackupKind) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.export_sheet_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        ExportOption(
+            title = R.string.export_option_all,
+            support = R.string.export_option_all_support,
+            onClick = { onSelect(BackupKind.ALL) },
+        )
+        ExportOption(
+            title = R.string.export_option_settings,
+            support = R.string.export_option_settings_support,
+            onClick = { onSelect(BackupKind.SETTINGS) },
+        )
+        ExportOption(
+            title = R.string.export_option_log,
+            support = R.string.export_option_log_support,
+            onClick = { onSelect(BackupKind.LOG) },
+        )
+    }
+}
+
+@Composable
+private fun ExportOption(@StringRes title: Int, @StringRes support: Int, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        colors = flatListItemColors(),
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(support)) },
+    )
 }
 
 @Composable

@@ -6,7 +6,6 @@ import dev.skay1994.callblocker.domain.RuleKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RuleJsonCodecTest {
@@ -33,14 +32,19 @@ class RuleJsonCodecTest {
     )
 
     @Test
-    fun `export and import round trip preserves every field`() {
-        val exported = RuleJsonCodec.encodeExport(
-            FilterBackup(
-                exportedAt = "2026-12-01T10:00:00Z",
-                protectionEnabled = false,
-                filters = rules,
-            ),
-        )
+    fun `legacy document preserves every field`() {
+        val exported = """
+            {
+              "version": 1,
+              "exportedAt": "2026-12-01T10:00:00Z",
+              "protectionEnabled": false,
+              "filters": [
+                {"id":"8f1c","pattern":"553198333*","action":"BLOCK","kind":"PATTERN",
+                 "description":"Celular","enabled":true,"sourceId":"lista-anatel","label":"Celular"},
+                {"id":"2b7d","pattern":"550303*","action":"ALLOW","kind":"PREFIX","enabled":false}
+              ]
+            }
+        """.trimIndent()
 
         val document = RuleJsonCodec.decodeDocument(exported)
 
@@ -74,29 +78,16 @@ class RuleJsonCodecTest {
             FilterRule(id = "d", pattern = "5511*", action = FilterAction.ALLOW, kind = RuleKind.DDD),
         )
 
-        val exported = RuleJsonCodec.encodeExport(FilterBackup(protectionEnabled = true, filters = rules))
+        val exported = """
+            {"version":1,"protectionEnabled":true,"filters":[
+              {"id":"i","pattern":"","action":"BLOCK","kind":"INTERNATIONAL"},
+              {"id":"d","pattern":"5511*","action":"ALLOW","kind":"DDD"}
+            ]}
+        """.trimIndent()
         val decoded = RuleJsonCodec.decodeDocument(exported)
 
         assertEquals(rules, decoded?.filters)
         assertEquals(RuleKind.INTERNATIONAL, decoded?.filters?.first()?.kind)
-    }
-
-    @Test
-    fun `exported document carries version protection and filters`() {
-        val exported = RuleJsonCodec.encodeExport(
-            FilterBackup(
-                exportedAt = "2026-12-01T10:00:00Z",
-                protectionEnabled = true,
-                filters = rules,
-            ),
-        )
-
-        assertTrue(exported.contains("\"version\""))
-        assertTrue(exported.contains("\"exportedAt\""))
-        assertTrue(exported.contains("\"protectionEnabled\""))
-        assertTrue(exported.contains("\"filters\""))
-        assertTrue(exported.contains("\"kind\""))
-        assertTrue(exported.contains("\"description\""))
     }
 
     @Test

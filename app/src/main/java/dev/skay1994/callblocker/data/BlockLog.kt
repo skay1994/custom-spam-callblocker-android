@@ -20,5 +20,7 @@ interface BlockLog {
 
     suspend fun record(entry: BlockLogEntry)
 
+    suspend fun replace(entries: List<BlockLogEntry>)
+
     suspend fun clear()
 }

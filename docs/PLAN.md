@@ -14,7 +14,8 @@
   com esses dígitos depois do código do país.
 - **Permitir vence bloquear.** Sem correspondência, a chamada passa.
 - Chave única de **pausa** da proteção, sem confirmação e sem prazo para reativar.
-- Importa e exporta filtros (JSON) e importa listas simples (`.txt`, um padrão por linha).
+- Exporta e importa **por partes** (tudo, só configuração ou só registro) em JSON, e importa
+  listas simples (`.txt`, um padrão por linha).
 - Fontes externas opcionais: só baixa a lista que o usuário ativar; a decisão continua local.
 - Três telas no menu lateral: **Início**, **Bloqueios** e **Configurações**.
 - **Bloqueios** guarda os últimos 50 com número formatado, filtro que decidiu e horário, e
@@ -85,7 +86,11 @@
     desligada, vale o accent escolhido entre Azul, Teal, Verde, Amarelo, Laranja, Vermelho, Rosa,
     Roxo, Índigo, Marrom e Cinza. As superfícies neutras não mudam com a escolha.
 13. Importação/exportação usam o seletor de documentos do Android (sem permissão de
-    armazenamento); "Abrir telefone" no menu usa `ACTION_DIAL`, sem `ACTION_CALL`.
+    armazenamento). O envelope v2 traz `version`, `kind` (`ALL`/`SETTINGS`/`LOG`) e só as
+    seções que o arquivo contém (`settings` e/ou `blockLog`); a importação confirma antes e
+    aplica apenas o que veio. O v1 (filtros na raiz) continua entrando como configuração sem
+    preferências; versões acima de 2 e arquivos inválidos mantêm os dados atuais. "Abrir
+    telefone" usa `ACTION_DIAL`, sem `ACTION_CALL`.
 14. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)
     e o serviço com `BIND_SCREENING_SERVICE`.
 
