@@ -1,6 +1,7 @@
 package dev.skay1994.callblocker.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -72,6 +73,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -83,6 +85,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,7 +113,7 @@ import kotlinx.coroutines.launch
 
 private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
-private const val ITEMS_BEFORE_RULES = 3
+private const val ITEMS_BEFORE_RULES = 4
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 private val RULE_KIND_OPTIONS = listOf(
     RuleKind.DDD,
@@ -128,6 +131,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
     var menuExpanded by remember { mutableStateOf(false) }
+    var actionFilter by rememberSaveable { mutableStateOf(RuleActionFilter.ALL) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -152,15 +156,30 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     }
 
     val message = uiState.message
+    val actionLabel = message?.actionLabelResId?.let { label -> stringResource(label) }
+
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
         viewModel.onMessageShown()
-        snackbarScope.launch { snackbarHostState.showSnackbar(current.resolve(context)) }
+        snackbarScope.launch {
+            val result = snackbarHostState.showSnackbar(
+                message = current.resolve(context),
+                actionLabel = actionLabel,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.onMessageAction()
+            }
+        }
     }
 
     LaunchedEffect(uiState.scrollToEndSignal) {
         if (uiState.scrollToEndSignal > 0 && uiState.rules.isNotEmpty()) {
-            listState.animateScrollToItem(ITEMS_BEFORE_RULES + uiState.rules.size - 1)
+            val displayed = rulesForFilter(uiState.rules, actionFilter)
+            val total = listState.layoutInfo.totalItemsCount
+            val target = ITEMS_BEFORE_RULES + displayed.size - 1
+            if (total > 0) {
+                listState.animateScrollToItem(target.coerceIn(0, total - 1))
+            }
         }
     }
 
@@ -259,14 +278,24 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     innerPadding = innerPadding,
                     onProtectionChange = viewModel::onProtectionChange,
                     onActivateRole = {
-                        viewModel.requestScreeningRoleIntent()?.let(roleRequestLauncher::launch)
+                        try {
+                            viewModel.requestScreeningRoleIntent()?.let(roleRequestLauncher::launch)
+                        } catch (exception: ActivityNotFoundException) {
+                            viewModel.onScreeningRoleRequestFailed()
+                        } catch (exception: IllegalStateException) {
+                            viewModel.onScreeningRoleRequestFailed()
+                        }
                     },
                     onRuleEnabledChange = viewModel::onRuleEnabledChange,
                     onEditRule = viewModel::openEditSheet,
+                    actionFilter = actionFilter,
+                    onActionFilterChange = { filter -> actionFilter = filter },
                 )
                 Screen.BLOCKS -> BlockLogScreen(
                     blocks = uiState.recentBlocks,
+                    allowedNumbers = uiState.allowedNumbers,
                     innerPadding = innerPadding,
+                    onAllowNumber = viewModel::onAllowNumberFromLog,
                     onClear = viewModel::clearBlockLog,
                 )
                 Screen.SETTINGS -> SettingsScreen(
@@ -315,8 +344,11 @@ private fun HomeScreen(
     onActivateRole: () -> Unit,
     onRuleEnabledChange: (String, Boolean) -> Unit,
     onEditRule: (String) -> Unit,
+    actionFilter: RuleActionFilter,
+    onActionFilterChange: (RuleActionFilter) -> Unit,
 ) {
     val header = rulesHeader(uiState.rules)
+    val displayedRules = rulesForFilter(uiState.rules, actionFilter)
 
     LazyColumn(
         state = listState,
@@ -368,10 +400,20 @@ private fun HomeScreen(
                 )
             }
 
-            if (uiState.rules.isEmpty()) {
-                item(key = "empty") { EmptyRulesItem() }
-            } else {
-                items(uiState.rules, key = { rule -> rule.id }) { rule ->
+            item(key = "filters") {
+                RuleFilterChips(
+                    rules = uiState.rules,
+                    selected = actionFilter,
+                    onSelectedChange = onActionFilterChange,
+                )
+            }
+
+            when {
+                uiState.rules.isEmpty() -> item(key = "empty") { EmptyRulesItem() }
+                displayedRules.isEmpty() -> item(key = "empty-filtered") {
+                    ListItem(headlineContent = { Text(stringResource(R.string.empty_filtered_rules)) })
+                }
+                else -> items(displayedRules, key = { rule -> rule.id }) { rule ->
                     RuleCard(
                         rule = rule,
                         onEnabledChange = { enabled -> onRuleEnabledChange(rule.id, enabled) },
@@ -386,7 +428,9 @@ private fun HomeScreen(
 @Composable
 private fun BlockLogScreen(
     blocks: List<BlockLogEntry>,
+    allowedNumbers: Set<String>,
     innerPadding: PaddingValues,
+    onAllowNumber: (BlockLogEntry) -> Unit,
     onClear: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
@@ -426,9 +470,13 @@ private fun BlockLogScreen(
         } else {
             itemsIndexed(
                 items = latest,
-                key = { index, entry -> "block-${entry.blockedAt}-${entry.number}-$index" },
+                key = { _, entry -> "block-${entry.blockedAt}-${entry.number}-${entry.pattern}" },
             ) { _, entry ->
-                BlockLogRow(entry)
+                BlockLogRow(
+                    entry = entry,
+                    alreadyAllowed = entry.number in allowedNumbers,
+                    onAllow = { onAllowNumber(entry) },
+                )
             }
         }
     }
@@ -458,11 +506,32 @@ private fun BlockLogScreen(
 }
 
 @Composable
-private fun BlockLogRow(entry: BlockLogEntry) {
+private fun BlockLogRow(
+    entry: BlockLogEntry,
+    alreadyAllowed: Boolean,
+    onAllow: () -> Unit,
+) {
     val filterLabel = BlockLogPresentation.filterLabel(
         entry = entry,
         internationalLabel = stringResource(R.string.rule_international_title),
     )
+    val action: (@Composable () -> Unit)? = if (entry.number.isBlank()) {
+        null
+    } else {
+        {
+            TextButton(onClick = onAllow, enabled = !alreadyAllowed) {
+                Text(
+                    stringResource(
+                        if (alreadyAllowed) {
+                            R.string.action_already_allowed
+                        } else {
+                            R.string.action_allow_number
+                        },
+                    ),
+                )
+            }
+        }
+    }
 
     ListItem(
         headlineContent = {
@@ -480,6 +549,7 @@ private fun BlockLogRow(entry: BlockLogEntry) {
                 ),
             )
         },
+        trailingContent = action,
     )
 }
 
@@ -607,6 +677,37 @@ private fun screenIcon(screen: Screen): ImageVector = when (screen) {
     Screen.HOME -> Icons.Default.Home
     Screen.BLOCKS -> Icons.Default.Notifications
     Screen.SETTINGS -> Icons.Default.Settings
+}
+
+@Composable
+private fun RuleFilterChips(
+    rules: List<FilterRule>,
+    selected: RuleActionFilter,
+    onSelectedChange: (RuleActionFilter) -> Unit,
+) {
+    val blockCount = rules.count { rule -> rule.action == FilterAction.BLOCK }
+    val allowCount = rules.count { rule -> rule.action == FilterAction.ALLOW }
+
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SegmentedButton(
+            selected = selected == RuleActionFilter.ALL,
+            onClick = { onSelectedChange(RuleActionFilter.ALL) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+            label = { Text(stringResource(R.string.rules_filter_all, rules.size)) },
+        )
+        SegmentedButton(
+            selected = selected == RuleActionFilter.BLOCK,
+            onClick = { onSelectedChange(RuleActionFilter.BLOCK) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+            label = { Text(stringResource(R.string.rules_filter_block, blockCount)) },
+        )
+        SegmentedButton(
+            selected = selected == RuleActionFilter.ALLOW,
+            onClick = { onSelectedChange(RuleActionFilter.ALLOW) },
+            shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+            label = { Text(stringResource(R.string.rules_filter_allow, allowCount)) },
+        )
+    }
 }
 
 @Composable

@@ -20,6 +20,7 @@ data class CallFilterUiState(
     val screeningRoleAvailable: Boolean = false,
     val screeningRoleHeld: Boolean = false,
     val recentBlocks: List<BlockLogEntry> = emptyList(),
+    val allowedNumbers: Set<String> = emptySet(),
     val notifyBlockedCalls: Boolean = true,
     val useSystemColor: Boolean = true,
     val systemColorAvailable: Boolean = true,

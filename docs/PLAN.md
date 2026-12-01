@@ -17,7 +17,9 @@
 - Importa e exporta filtros (JSON) e importa listas simples (`.txt`, um padrão por linha).
 - Fontes externas opcionais: só baixa a lista que o usuário ativar; a decisão continua local.
 - Três telas no menu lateral: **Início**, **Bloqueios** e **Configurações**.
-- **Bloqueios** guarda os últimos 50 com número formatado, filtro que decidiu e horário.
+- **Bloqueios** guarda os últimos 50 com número formatado, filtro que decidiu e horário, e
+  permite **liberar o número** ali mesmo (filtro ALLOW exato, com "Desfazer").
+- A lista de filtros pode ser filtrada por **Todos / Bloquear / Permitir** (estado só de UI).
 - **Notificação** de chamada bloqueada, com chave própria em Configurações (padrão ligada).
 - **Configurações**: cor do sistema (Material You) ou paleta neutra, e "Sobre".
 
@@ -67,17 +69,21 @@
 9. Filtros ficam persistidos no aparelho (DataStore) e são criados/editados na tela **Início**
    (FAB + modal). O modal de criação tem modelos de um toque ("Telemarketing (prefixo 0303)"
    e "Chamadas internacionais") para recriar filtros apagados por engano; o que já existe não
-   aparece.
-10. A tela **Início** mostra o estado do papel de triagem ("Triagem liberada",
+   aparece. Chips "Todos / Bloquear / Permitir" filtram a lista sem alterar os dados.
+10. Na tela **Bloqueios**, "Permitir este número" cria um filtro ALLOW com padrão exato
+    (`5531983334444`, sem `*`), `kind = PATTERN` e descrição "Permitido pelo registro"; o
+    snackbar "Número liberado" tem **Desfazer**, que remove exatamente essa regra. Se o número
+    já tem ALLOW exato, a ação fica desabilitada ("já permitido").
+11. A tela **Início** mostra o estado do papel de triagem ("Triagem liberada",
     "O Android precisa liberar…" ou "papel indisponível"), com "Ativar bloqueio" quando falta e
     sem botão inerte quando o aparelho não oferece a triagem; a chave de proteção continua sendo
     o controle independente do usuário.
-11. **Configurações** guarda as chaves de notificação e de cor do sistema (ambas ligadas por
+12. **Configurações** guarda as chaves de notificação e de cor do sistema (ambas ligadas por
     padrão) e mostra "Sobre" com versão e "Nenhum dado sai do aparelho". A cor do sistema usa
     Material You no Android 12+; sem ele, a paleta neutra do app.
-12. Importação/exportação usam o seletor de documentos do Android (sem permissão de
+13. Importação/exportação usam o seletor de documentos do Android (sem permissão de
     armazenamento); "Abrir telefone" no menu usa `ACTION_DIAL`, sem `ACTION_CALL`.
-13. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)
+14. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)
     e o serviço com `BIND_SCREENING_SERVICE`.
 
 ## Modelo de um filtro

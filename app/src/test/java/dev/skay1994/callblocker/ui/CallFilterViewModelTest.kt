@@ -177,6 +177,7 @@ class CallFilterViewModelTest {
         blockLog = blockLog,
         settingsRepository = settingsRepository,
         dynamicColorAvailable = dynamicColorAvailable,
+        permitDescription = "Permitido pelo registro",
         scope = CoroutineScope(Dispatchers.Unconfined),
     )
 
@@ -258,6 +259,91 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `allowing a logged number creates an exact allow rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+
+        val rule = repository.addedRules?.single()
+        assertEquals("5531983334444", rule?.pattern)
+        assertEquals(FilterAction.ALLOW, rule?.action)
+        assertEquals(RuleKind.PATTERN, rule?.kind)
+        assertEquals("Permitido pelo registro", rule?.description)
+        assertEquals(true, rule?.enabled)
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_number_allowed, message.textResId)
+        assertEquals(R.string.action_undo, message.actionLabelResId)
+    }
+
+    @Test
+    fun `allowed numbers are exposed for the log action`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(
+                rules = listOf(
+                    FilterRule(
+                        id = "allow",
+                        pattern = "5531983334444",
+                        action = FilterAction.ALLOW,
+                    ),
+                ),
+                protectionEnabled = true,
+            ),
+        )
+        val viewModel = viewModel(repository)
+
+        assertTrue("5531983334444" in viewModel.uiState.value.allowedNumbers)
+    }
+
+    @Test
+    fun `undo removes exactly the created allow rule`() {
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = emptyList(), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onAllowNumberFromLog(
+            BlockLogEntry(number = "5531983334444", pattern = "553198333*", blockedAt = 1L),
+        )
+        val createdId = repository.addedRules?.single()?.id
+
+        viewModel.onMessageAction()
+
+        assertEquals(createdId, repository.removedId)
+        assertEquals(
+            R.string.snackbar_allow_undone,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `undo without a pending rule does nothing`() {
+        val repository = FakeRuleRepository()
+        val viewModel = viewModel(repository)
+
+        viewModel.onMessageAction()
+
+        assertNull(repository.removedId)
+    }
+
+    @Test
+    fun `role request failure posts a message`() {
+        val viewModel = viewModel()
+
+        viewModel.onScreeningRoleRequestFailed()
+
+        assertEquals(
+            R.string.snackbar_screening_role_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test

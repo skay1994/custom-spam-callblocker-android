@@ -53,6 +53,7 @@ class CallFilterViewModel(
     private val blockLog: BlockLog,
     private val settingsRepository: SettingsRepository,
     private val dynamicColorAvailable: Boolean,
+    private val permitDescription: String,
     scope: CoroutineScope? = null,
 ) : ViewModel() {
 
@@ -73,6 +74,7 @@ class CallFilterViewModel(
     private val message = MutableStateFlow<UiMessage?>(null)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
+    private var pendingUndoRuleId: String? = null
     private var lastMessageId = 0L
 
     private val telemarketingKey =
@@ -165,6 +167,10 @@ class CallFilterViewModel(
             screeningRoleAvailable = current.role.available,
             screeningRoleHeld = current.role.held,
             recentBlocks = current.settings.blocks,
+            allowedNumbers = state.rules
+                .filter { rule -> rule.action == FilterAction.ALLOW }
+                .map { rule -> rule.pattern }
+                .toSet(),
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
             systemColorAvailable = dynamicColorAvailable,
@@ -191,6 +197,45 @@ class CallFilterViewModel(
                     if (corrupted) postText(R.string.snackbar_storage_corrupted)
                 }
         }
+    }
+
+    fun onAllowNumberFromLog(entry: BlockLogEntry) {
+        val ruleId = UUID.randomUUID().toString()
+        val rule = FilterRule(
+            id = ruleId,
+            pattern = entry.number,
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = permitDescription,
+        )
+
+        coroutineScope.launch {
+            runCatching { repository.add(rule) }.onSuccess { result ->
+                if (result.added > 0) {
+                    pendingUndoRuleId = ruleId
+                    postTextWithAction(R.string.snackbar_number_allowed, R.string.action_undo)
+                } else {
+                    postText(R.string.snackbar_duplicate_rule)
+                }
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
+            }
+        }
+    }
+
+    fun onMessageAction() {
+        val ruleId = pendingUndoRuleId ?: return
+        pendingUndoRuleId = null
+
+        coroutineScope.launch {
+            runCatching { repository.remove(ruleId) }
+                .onSuccess { postText(R.string.snackbar_allow_undone) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onScreeningRoleRequestFailed() {
+        postText(R.string.snackbar_screening_role_failed)
     }
 
     fun onSelectScreen(screen: Screen) {
@@ -465,6 +510,15 @@ class CallFilterViewModel(
         }
     }
 
+    private fun postTextWithAction(@StringRes resId: Int, @StringRes actionLabelResId: Int) {
+        lastMessageId += 1
+        message.value = UiMessage.Text(
+            textResId = resId,
+            id = lastMessageId,
+            actionLabelResId = actionLabelResId,
+        )
+    }
+
     private fun postText(@StringRes resId: Int, vararg args: Any) {
         lastMessageId += 1
         message.value = UiMessage.Text(resId, args.toList(), lastMessageId)
@@ -488,6 +542,7 @@ class CallFilterViewModel(
             blockLog: BlockLog,
             settingsRepository: SettingsRepository,
             dynamicColorAvailable: Boolean,
+            permitDescription: String,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 CallFilterViewModel(
@@ -498,6 +553,7 @@ class CallFilterViewModel(
                     blockLog = blockLog,
                     settingsRepository = settingsRepository,
                     dynamicColorAvailable = dynamicColorAvailable,
+                    permitDescription = permitDescription,
                 )
             }
         }

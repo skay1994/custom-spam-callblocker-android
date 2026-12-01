@@ -44,6 +44,10 @@
     <string name="protection_support">Só chamadas recebidas. Contatos passam direto.</string>
 
     <string name="rules_header">Filtros</string>
+    <string name="rules_filter_all">Todos (%1$d)</string>
+    <string name="rules_filter_block">Bloquear (%1$d)</string>
+    <string name="rules_filter_allow">Permitir (%1$d)</string>
+    <string name="empty_filtered_rules">Nenhum filtro neste grupo.</string>
     <string name="rules_header_with_disabled">%1$s · %2$s</string>
     <plurals name="disabled_rules">
         <item quantity="one">%d desativado</item>
@@ -59,6 +63,10 @@
     <string name="action_allow">Permitir</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Excluir</string>
+    <string name="action_undo">Desfazer</string>
+    <string name="action_allow_number">Permitir este número</string>
+    <string name="action_already_allowed">já permitido</string>
+    <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
     <string name="edit_rule_title">Editar filtro</string>
@@ -116,6 +124,9 @@
     <string name="snackbar_save_failed">Não foi possível salvar a alteração</string>
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
     <string name="snackbar_rule_updated">Filtro atualizado</string>
+    <string name="snackbar_number_allowed">Número liberado</string>
+    <string name="snackbar_allow_undone">Filtro de permissão removido</string>
+    <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>
     <string name="snackbar_rule_deleted">Filtro excluído</string>
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>

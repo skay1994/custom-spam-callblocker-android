@@ -16,14 +16,15 @@ import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.SettingsRepository
 import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Triagem de chamadas recebidas. Nunca acessa rede, nunca lança para o framework e sempre
@@ -31,9 +32,11 @@ import kotlinx.coroutines.withTimeout
  */
 class IncomingCallScreeningService : CallScreeningService() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val watchdogs = mutableSetOf<Runnable>()
+    private val pendingResponses = mutableSetOf<SingleDelivery>()
 
     private val repository: RuleRepository by lazy {
         DefaultRuleRepository(
@@ -53,30 +56,28 @@ class IncomingCallScreeningService : CallScreeningService() {
     }
 
     override fun onScreenCall(callDetails: Call.Details) {
-        val responded = AtomicBoolean(false)
         lateinit var watchdog: Runnable
 
-        val respond: (ScreeningOutcome) -> Unit = { outcome ->
-            if (responded.compareAndSet(false, true)) {
-                mainHandler.removeCallbacks(watchdog)
-                synchronized(watchdogs) { watchdogs -= watchdog }
-                runCatching { respondToCall(callDetails, responseFor(outcome)) }
-            }
+        val delivery = SingleDelivery { outcome ->
+            mainHandler.removeCallbacks(watchdog)
+            synchronized(watchdogs) { watchdogs -= watchdog }
+            runCatching { respondToCall(callDetails, responseFor(outcome)) }
         }
 
         watchdog = Runnable {
             synchronized(watchdogs) { watchdogs -= watchdog }
-            respond(ScreeningOutcome.Allow)
+            respondTo(delivery, ScreeningOutcome.Allow)
         }
 
         // Saída/desconhecida respondem na hora, sem carregar regras nem tocar no DataStore.
         if (callDetails.callDirection != Call.Details.DIRECTION_INCOMING) {
-            respond(ScreeningOutcome.Allow)
+            respondTo(delivery, ScreeningOutcome.Allow)
             return
         }
 
         synchronized(watchdogs) { watchdogs += watchdog }
         mainHandler.postDelayed(watchdog, RESPONSE_DEADLINE_MS)
+        synchronized(pendingResponses) { pendingResponses += delivery }
 
         val rawNumber = runCatching {
             NumberExtractor.fromHandle(
@@ -87,21 +88,38 @@ class IncomingCallScreeningService : CallScreeningService() {
 
         serviceScope.launch {
             val outcome = coordinator.decide(callDetails.callDirection, rawNumber)
-            respond(outcome)
+            val delivered = respondTo(delivery, outcome)
 
-            if (outcome is ScreeningOutcome.Block) {
+            // Só registra/loga quando a resposta realmente venceu (watchdog pode ter vencido).
+            if (delivered && outcome is ScreeningOutcome.Block) {
                 handleBlock(rawNumber, outcome)
             }
         }
     }
 
     override fun onDestroy() {
+        // Encerra a decisão em andamento e garante resposta a qualquer triagem pendente.
+        serviceScope.cancel()
+        runBlocking { withTimeoutOrNull(DESTROY_JOIN_MS) { serviceJob.join() } }
+
+        val pending = synchronized(pendingResponses) {
+            pendingResponses.toList().also { pendingResponses.clear() }
+        }
+        pending.forEach { delivery -> delivery.tryDeliver(ScreeningOutcome.Allow) }
+
         synchronized(watchdogs) {
             watchdogs.forEach { watchdog -> mainHandler.removeCallbacks(watchdog) }
             watchdogs.clear()
         }
-        serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun respondTo(delivery: SingleDelivery, outcome: ScreeningOutcome): Boolean {
+        val delivered = delivery.tryDeliver(outcome)
+        if (delivered) {
+            synchronized(pendingResponses) { pendingResponses -= delivery }
+        }
+        return delivered
     }
 
     private fun handleBlock(rawNumber: String?, outcome: ScreeningOutcome.Block) {
@@ -117,8 +135,8 @@ class IncomingCallScreeningService : CallScreeningService() {
             ?: outcome.rule.pattern.takeIf { pattern -> pattern.isNotEmpty() }
             ?: getString(R.string.rule_international_title)
 
-        // Escopo de vida do processo: log e notificação sobrevivem ao onDestroy sem
-        // bloquear a resposta ao Telecom.
+        // Escopo de vida do processo: log/notificação sobrevivem ao onDestroy. A gravação é
+        // best-effort (com timeout), fora do caminho crítico da resposta.
         logScope.launch {
             val settings = runCatching { settingsRepository.settings.first() }
                 .getOrDefault(AppSettings())
@@ -145,7 +163,8 @@ class IncomingCallScreeningService : CallScreeningService() {
 
     private companion object {
         const val RESPONSE_DEADLINE_MS = 4_000L
-        const val LOG_TIMEOUT_MS = 1_000L
+        const val LOG_TIMEOUT_MS = 2_000L
+        const val DESTROY_JOIN_MS = 1_000L
 
         val logScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
                     blockLog = blockLog,
                     settingsRepository = settingsRepository,
                     dynamicColorAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                    permitDescription = getString(R.string.permit_from_log_description),
                 ),
             )
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
