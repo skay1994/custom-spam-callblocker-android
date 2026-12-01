@@ -87,10 +87,12 @@
     Roxo, Índigo, Marrom e Cinza. As superfícies neutras não mudam com a escolha.
 13. Importação/exportação usam o seletor de documentos do Android (sem permissão de
     armazenamento). O envelope v2 traz `version`, `kind` (`ALL`/`SETTINGS`/`LOG`) e só as
-    seções que o arquivo contém (`settings` e/ou `blockLog`); a importação confirma antes e
-    aplica apenas o que veio. O v1 (filtros na raiz) continua entrando como configuração sem
-    preferências; versões acima de 2 e arquivos inválidos mantêm os dados atuais. "Abrir
-    telefone" usa `ACTION_DIAL`, sem `ACTION_CALL`.
+    seções que o arquivo contém (`settings` e/ou `blockLog`); as seções precisam bater
+    exatamente com o `kind` e `SETTINGS`/`ALL` exigem a chave `filters` (lista vazia limpa,
+    omissão é inválida). A importação confirma antes e aplica apenas o que veio; o registro é
+    ordenado por `blockedAt` e cortado nos 50 mais recentes. O v1 (filtros na raiz) continua
+    entrando como configuração sem preferências; versões acima de 2 e arquivos inválidos mantêm
+    os dados atuais. "Abrir telefone" usa `ACTION_DIAL`, sem `ACTION_CALL`.
 14. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)
     e o serviço com `BIND_SCREENING_SERVICE`.
 

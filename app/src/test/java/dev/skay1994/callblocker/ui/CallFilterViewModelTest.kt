@@ -30,7 +30,9 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,7 +40,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
 class CallFilterViewModelTest {
 
     private class FakeRuleRepository(
@@ -110,6 +117,24 @@ class CallFilterViewModelTest {
         }
     }
 
+    private class DeferredRuleRepository : RuleRepository {
+        val states = MutableSharedFlow<RuleStoreState>(replay = 1)
+
+        override val state: Flow<RuleStoreState> = states
+
+        override suspend fun add(rule: FilterRule): RuleAddResult = RuleAddResult(0, 0)
+        override suspend fun addAll(rules: List<FilterRule>): RuleAddResult = RuleAddResult(0, 0)
+        override suspend fun update(rule: FilterRule): RuleUpdateResult = RuleUpdateResult.NotFound
+        override suspend fun remove(ruleId: String) = Unit
+        override suspend fun setEnabled(ruleId: String, enabled: Boolean) = Unit
+        override suspend fun setProtectionEnabled(enabled: Boolean) = Unit
+        override suspend fun replaceAll(rules: List<FilterRule>, protectionEnabled: Boolean) = Unit
+        override suspend fun importFilters(
+            filters: List<FilterRule>,
+            protectionEnabled: Boolean?,
+        ): FilterImportResult = FilterImportResult.Invalid
+    }
+
     private class FakeSettingsRepository(
         initial: AppSettings = AppSettings(),
     ) : SettingsRepository {
@@ -140,9 +165,17 @@ class CallFilterViewModelTest {
 
     private class FakeDocumentIO(
         private val content: DocumentContent = DocumentContent.Unreadable,
+        private val canWrite: Boolean = true,
     ) : DocumentIO {
+        var written: String? = null
+
         override suspend fun read(uri: Uri): DocumentContent = content
-        override suspend fun write(uri: Uri, content: String): Boolean = true
+
+        override suspend fun write(uri: Uri, content: String): Boolean {
+            if (!canWrite) return false
+            written = content
+            return true
+        }
     }
 
     private class FakeScreeningRole(
@@ -204,6 +237,7 @@ class CallFilterViewModelTest {
         dynamicColorAvailable = dynamicColorAvailable,
         permitDescription = "Permitido pelo registro",
         scope = CoroutineScope(Dispatchers.Unconfined),
+        backgroundDispatcher = Dispatchers.Unconfined,
     )
 
     private companion object {
@@ -944,14 +978,17 @@ class CallFilterViewModelTest {
             """.trimIndent(),
         )
 
-        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+        assertEquals(
+            ImportPreview(hasSettings = true, hasLog = false),
+            viewModel.uiState.value.pendingImport,
+        )
         assertNull(repository.importedFilters)
         assertNull(repository.addedRules)
         assertNull(blockLog.replaced)
 
         viewModel.confirmImport()
 
-        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(viewModel.uiState.value.pendingImport)
         assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
         assertEquals(false, repository.importedProtection)
         assertEquals(false, settings.notifySet)
@@ -984,8 +1021,10 @@ class CallFilterViewModelTest {
             """.trimIndent(),
         )
 
-        assertEquals(BackupKind.LOG, viewModel.uiState.value.pendingImportKind)
-        assertEquals(BackupKind.LOG, viewModel.uiState.value.pendingImportKind)
+        assertEquals(
+            ImportPreview(hasSettings = false, hasLog = true),
+            viewModel.uiState.value.pendingImport,
+        )
 
         viewModel.confirmImport()
 
@@ -999,7 +1038,8 @@ class CallFilterViewModelTest {
     fun `imported log keeps the fifty most recent entries`() {
         val blockLog = FakeBlockLog()
         val viewModel = viewModel(blockLog = blockLog)
-        val entries = (1..60).joinToString(",") { index ->
+        // Vêm em ordem decrescente: o mais recente é o primeiro do arquivo.
+        val entries = (60 downTo 1).joinToString(",") { index ->
             "{\"number\":\"55\",\"pattern\":\"55*\",\"blockedAt\":" + index + ",\"id\":\"b" + index + "\"}"
         }
 
@@ -1015,6 +1055,95 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `export waits for the real state instead of the initial empty one`() = runBlocking {
+        val repository = DeferredRuleRepository()
+        val settingsFlow = MutableSharedFlow<AppSettings>(replay = 1)
+        val settingsRepository = object : SettingsRepository {
+            override val settings: Flow<AppSettings> = settingsFlow
+            override suspend fun setNotifyBlockedCalls(enabled: Boolean) = Unit
+            override suspend fun setUseSystemColor(enabled: Boolean) = Unit
+            override suspend fun setAccentColor(color: AccentColor) = Unit
+        }
+        val viewModel = viewModel(repository = repository, settingsRepository = settingsRepository)
+
+        var json: String? = null
+        val job = launch { json = viewModel.exportDocument(BackupKind.SETTINGS) }
+
+        repository.states.emit(
+            RuleStoreState(
+                rules = listOf(
+                    FilterRule(
+                        id = "r",
+                        pattern = "5511*",
+                        action = FilterAction.BLOCK,
+                        kind = RuleKind.DDD,
+                    ),
+                ),
+                protectionEnabled = false,
+            ),
+        )
+        settingsFlow.emit(
+            AppSettings(notifyBlockedCalls = false, useSystemColor = false, accentColor = AccentColor.TEAL),
+        )
+        job.join()
+
+        val backup = (BackupCodec.decode(requireNotNull(json)) as BackupDecodeResult.Success).backup
+        assertEquals(1, backup.settings?.filters?.size)
+        assertEquals(false, backup.settings?.protectionEnabled)
+        assertEquals(false, backup.settings?.notifyBlockedCalls)
+        assertEquals("TEAL", backup.settings?.accentColor)
+    }
+
+    @Test
+    fun `too large document reports the size limit`() {
+        val viewModel = viewModel(documents = FakeDocumentIO(DocumentContent.TooLarge))
+
+        viewModel.importFrom(Uri.EMPTY)
+
+        assertEquals(
+            R.string.snackbar_file_too_large,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `unreadable document reports the read error`() {
+        val viewModel = viewModel(documents = FakeDocumentIO(DocumentContent.Unreadable))
+
+        viewModel.importFrom(Uri.EMPTY)
+
+        assertEquals(
+            R.string.snackbar_import_unreadable,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `failed export write reports it`() {
+        val viewModel = viewModel(documents = FakeDocumentIO(canWrite = false))
+
+        viewModel.exportTo(Uri.EMPTY, BackupKind.ALL)
+
+        assertEquals(
+            R.string.snackbar_export_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
+    fun `exportTo writes the chosen document`() {
+        val documents = FakeDocumentIO()
+        val viewModel = viewModel(documents = documents)
+
+        viewModel.exportTo(Uri.EMPTY, BackupKind.SETTINGS)
+
+        val backup = (BackupCodec.decode(requireNotNull(documents.written)) as BackupDecodeResult.Success).backup
+        assertEquals(BackupKind.SETTINGS, backup.kind)
+        assertNotNull(backup.settings)
+        assertNull(backup.blockLog)
+    }
+
+    @Test
     fun `cancel discards the pending import`() {
         val repository = FakeRuleRepository()
         val blockLog = FakeBlockLog()
@@ -1025,7 +1154,7 @@ class CallFilterViewModelTest {
         )
         viewModel.cancelImport()
 
-        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(viewModel.uiState.value.pendingImport)
         assertNull(blockLog.replaced)
         assertNull(repository.importedFilters)
     }
@@ -1040,7 +1169,10 @@ class CallFilterViewModelTest {
             """{"version":1,"protectionEnabled":false,"filters":[{"id":"a","pattern":"5511*","action":"BLOCK"}]}""",
         )
 
-        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+        assertEquals(
+            ImportPreview(hasSettings = true, hasLog = false),
+            viewModel.uiState.value.pendingImport,
+        )
 
         viewModel.confirmImport()
 
@@ -1058,7 +1190,10 @@ class CallFilterViewModelTest {
 
         viewModel.importContent("""[{"id":"a","pattern":"5511*","action":"BLOCK"}]""")
 
-        assertEquals(BackupKind.SETTINGS, viewModel.uiState.value.pendingImportKind)
+        assertEquals(
+            ImportPreview(hasSettings = true, hasLog = false),
+            viewModel.uiState.value.pendingImport,
+        )
         viewModel.confirmImport()
 
         assertEquals(listOf("5511*"), repository.importedFilters?.map { rule -> rule.pattern })
@@ -1122,7 +1257,7 @@ class CallFilterViewModelTest {
         viewModel.importContent("{ não é json }")
 
         assertEquals(R.string.snackbar_invalid_file, (viewModel.uiState.value.message as UiMessage.Text).textResId)
-        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(viewModel.uiState.value.pendingImport)
         assertNull(repository.importedFilters)
         assertNull(blockLog.replaced)
     }
@@ -1149,7 +1284,7 @@ class CallFilterViewModelTest {
             R.string.snackbar_unsupported_version,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
-        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(viewModel.uiState.value.pendingImport)
         assertNull(repository.importedFilters)
     }
 
@@ -1169,7 +1304,7 @@ class CallFilterViewModelTest {
             R.string.snackbar_too_many_rules,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
-        assertNull(viewModel.uiState.value.pendingImportKind)
+        assertNull(viewModel.uiState.value.pendingImport)
         assertNull(repository.importedFilters)
     }
 

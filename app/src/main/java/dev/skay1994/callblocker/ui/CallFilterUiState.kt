@@ -1,11 +1,16 @@
 package dev.skay1994.callblocker.ui
 
-import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleKind
+
+/** Seções realmente presentes no arquivo que aguarda confirmação. */
+data class ImportPreview(
+    val hasSettings: Boolean,
+    val hasLog: Boolean,
+)
 
 data class CallFilterUiState(
     val isLoading: Boolean = true,
@@ -30,6 +35,6 @@ data class CallFilterUiState(
     val telemarketingModelAvailable: Boolean = false,
     val internationalModelAvailable: Boolean = false,
     val exportSheetVisible: Boolean = false,
-    val pendingImportKind: BackupKind? = null,
+    val pendingImport: ImportPreview? = null,
     val message: UiMessage? = null,
 )

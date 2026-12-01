@@ -129,16 +129,38 @@ class BackupCodecTest {
         )
         assertEquals(
             BackupDecodeResult.Invalid,
+            BackupCodec.decode(
+                """{"version":2,"kind":"SETTINGS","settings":{"filters":[]},"blockLog":[]}""",
+            ),
+        )
+        assertEquals(
+            BackupDecodeResult.Invalid,
             BackupCodec.decode("""{"version":2,"kind":"LOG","settings":{"filters":[]}}"""),
         )
         assertEquals(
             BackupDecodeResult.Invalid,
             BackupCodec.decode("""{"version":2,"kind":"ALL","blockLog":[]}"""),
         )
+        assertEquals(
+            BackupDecodeResult.Invalid,
+            BackupCodec.decode(
+                """{"version":2,"kind":"ALL","settings":{"filters":[]},"blockLog":null}""",
+            ),
+        )
     }
 
     @Test
-    fun `v2 settings accepts an empty filter list`() {
+    fun `v2 settings without a filters key is invalid`() {
+        assertEquals(
+            BackupDecodeResult.Invalid,
+            BackupCodec.decode(
+                """{"version":2,"kind":"SETTINGS","settings":{"protectionEnabled":true}}""",
+            ),
+        )
+    }
+
+    @Test
+    fun `v2 settings accepts an explicit empty filter list`() {
         val decoded = decode("""{"version":2,"kind":"SETTINGS","settings":{"filters":[]}}""").backup
 
         assertTrue(decoded.hasSettings)

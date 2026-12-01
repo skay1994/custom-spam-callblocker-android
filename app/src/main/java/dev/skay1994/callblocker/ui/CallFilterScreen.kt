@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -105,6 +106,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.KeyboardType
@@ -344,11 +347,11 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         }
     }
 
-    uiState.pendingImportKind?.let { kind ->
+    uiState.pendingImport?.let { preview ->
         AlertDialog(
             onDismissRequest = viewModel::cancelImport,
             title = { Text(stringResource(R.string.import_dialog_title)) },
-            text = { Text(stringResource(importDialogMessage(kind))) },
+            text = { Text(stringResource(importDialogMessage(preview))) },
             confirmButton = {
                 TextButton(onClick = viewModel::confirmImport) {
                     Text(stringResource(R.string.import_confirm))
@@ -655,7 +658,7 @@ private fun SettingsScreen(
     onOpenDialer: () -> Unit,
 ) {
     val context = LocalContext.current
-    var accentsExpanded by remember { mutableStateOf(false) }
+    var accentsExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var notificationsEnabled by remember {
@@ -812,10 +815,10 @@ private fun SettingsScreen(
 }
 
 @StringRes
-private fun importDialogMessage(kind: BackupKind): Int = when (kind) {
-    BackupKind.ALL -> R.string.import_dialog_all
-    BackupKind.SETTINGS -> R.string.import_dialog_settings
-    BackupKind.LOG -> R.string.import_dialog_log
+private fun importDialogMessage(preview: ImportPreview): Int = when {
+    preview.hasSettings && preview.hasLog -> R.string.import_dialog_all
+    preview.hasSettings -> R.string.import_dialog_settings
+    else -> R.string.import_dialog_log
 }
 
 @Composable
@@ -870,10 +873,19 @@ private fun AccentPaletteItem(
         targetValue = if (expanded) 180f else 0f,
         label = "accent-chevron",
     )
+    val stateText = stringResource(
+        if (expanded) R.string.accent_state_expanded else R.string.accent_state_collapsed,
+    )
+    val rowTitle = stringResource(
+        R.string.settings_accent_row,
+        stringResource(accentLabel(current)),
+    )
 
     Column {
         ListItem(
-            modifier = Modifier.clickable(role = Role.Button, onClick = onToggle),
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = stateText },
             colors = flatListItemColors(),
             leadingContent = {
                 Surface(
@@ -882,7 +894,7 @@ private fun AccentPaletteItem(
                     color = currentRoles.primary,
                 ) {}
             },
-            headlineContent = { Text(stringResource(R.string.settings_accents_title)) },
+            headlineContent = { Text(rowTitle) },
             trailingContent = {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
@@ -915,7 +927,11 @@ private fun AccentListItem(
     val roles = color.roles(isSystemInDarkTheme())
 
     ListItem(
-        modifier = Modifier.clickable(role = Role.RadioButton, onClick = onClick),
+        modifier = Modifier.selectable(
+            selected = selected,
+            onClick = onClick,
+            role = Role.RadioButton,
+        ),
         colors = flatListItemColors(),
         leadingContent = {
             Surface(
@@ -928,7 +944,7 @@ private fun AccentListItem(
         trailingContent = {
             RadioButton(
                 selected = selected,
-                onClick = onClick,
+                onClick = null,
             )
         },
     )

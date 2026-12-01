@@ -30,8 +30,6 @@ sealed interface FilterImportResult {
 
     data object Invalid : FilterImportResult
 
-    data object UnsupportedVersion : FilterImportResult
-
     data object TooManyRules : FilterImportResult
 }
 
