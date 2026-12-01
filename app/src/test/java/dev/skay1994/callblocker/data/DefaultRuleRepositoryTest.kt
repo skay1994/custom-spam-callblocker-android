@@ -372,7 +372,7 @@ class DefaultRuleRepositoryTest {
             """.trimIndent(),
         )
 
-        assertTrue(result is JsonImportResult.Imported)
+        assertTrue(result is FilterImportResult.Imported)
         val rules = repository.state.first().rules
         assertEquals(3, rules.size)
         assertEquals(listOf("553198333*", "5511*", "550303*"), rules.map { it.pattern })
@@ -397,7 +397,7 @@ class DefaultRuleRepositoryTest {
             """{"version":99,"filters":[{"id":"a","pattern":"5511*","action":"BLOCK"}]}""",
         )
 
-        assertEquals(JsonImportResult.UnsupportedVersion, result)
+        assertEquals(FilterImportResult.UnsupportedVersion, result)
         assertEquals(2, repository.state.first().rules.size)
     }
 
@@ -410,7 +410,7 @@ class DefaultRuleRepositoryTest {
 
         val result = repository.importJson("""{"version":1,"filters":[$filters]}""")
 
-        assertEquals(JsonImportResult.TooManyRules, result)
+        assertEquals(FilterImportResult.TooManyRules, result)
         assertEquals(2, repository.state.first().rules.size)
     }
 
@@ -423,7 +423,7 @@ class DefaultRuleRepositoryTest {
             """[{"id":"a","pattern":"5511*","action":"BLOCK"}]""",
         )
 
-        assertTrue(result is JsonImportResult.Imported)
+        assertTrue(result is FilterImportResult.Imported)
         val state = repository.state.first()
         assertFalse(state.protectionEnabled)
         assertEquals(listOf("5511*"), state.rules.map { it.pattern })
@@ -459,7 +459,7 @@ class DefaultRuleRepositoryTest {
             """.trimIndent(),
         )
 
-        assertEquals(JsonImportResult.Imported(ruleCount = 1, discardedRules = 1, duplicateRules = 1), result)
+        assertEquals(FilterImportResult.Imported(ruleCount = 1, discardedRules = 1, duplicateRules = 1), result)
         assertEquals(listOf("553198333*"), repository.state.first().rules.map { it.pattern })
     }
 
@@ -477,7 +477,7 @@ class DefaultRuleRepositoryTest {
             """.trimIndent(),
         )
 
-        assertEquals(JsonImportResult.Imported(ruleCount = 2, discardedRules = 0, duplicateRules = 1), result)
+        assertEquals(FilterImportResult.Imported(ruleCount = 2, discardedRules = 0, duplicateRules = 1), result)
         val rules = repository.state.first().rules
         assertEquals(2, rules.size)
         assertEquals(RuleKind.INTERNATIONAL, rules.first().kind)
@@ -493,7 +493,7 @@ class DefaultRuleRepositoryTest {
             """{"version":1,"filters":[{"id":"3","pattern":"abc","action":"BLOCK"}]}""",
         )
 
-        assertEquals(JsonImportResult.Invalid, result)
+        assertEquals(FilterImportResult.Invalid, result)
         assertEquals(2, repository.state.first().rules.size)
     }
 
@@ -509,19 +509,31 @@ class DefaultRuleRepositoryTest {
     }
 
     @Test
-    fun `export contains the document header both defaults and their descriptions`() = runBlocking {
+    fun `import accepts a v2 settings envelope and keeps its filters`() = runBlocking {
         val repository = repository()
 
-        val exported = repository.exportJson()
-        val document = RuleJsonCodec.decodeDocument(exported)
+        val result = repository.importJson(
+            """
+            {
+              "version": 2,
+              "kind": "SETTINGS",
+              "settings": {
+                "filters": [
+                  {"id":"a","pattern":"5511*","action":"BLOCK"},
+                  {"id":"b","pattern":"","action":"BLOCK","kind":"INTERNATIONAL"}
+                ],
+                "protectionEnabled": false
+              }
+            }
+            """.trimIndent(),
+        )
 
-        assertEquals(FilterBackup.CURRENT_VERSION, document?.version)
-        assertEquals(true, document?.protectionEnabled)
-        assertEquals(2, document?.filters?.size)
-        assertTrue(document?.filters.orEmpty().any { rule -> rule.kind == RuleKind.INTERNATIONAL })
-        assertTrue(document?.filters.orEmpty().any { rule -> rule.pattern == DefaultFilters.TELEMARKETING_PATTERN })
-        assertEquals(true, document?.filters.orEmpty().any { rule -> rule.description == defaultDescription })
-        assertTrue(exported.contains("exportedAt"))
+        assertTrue(result is FilterImportResult.Imported)
+        val state = repository.state.first()
+        assertFalse(state.protectionEnabled)
+        assertEquals(2, state.rules.size)
+        assertTrue(state.rules.any { rule -> rule.kind == RuleKind.INTERNATIONAL })
+        assertEquals(listOf("5511*", ""), state.rules.map { rule -> rule.pattern })
     }
 
     @Test

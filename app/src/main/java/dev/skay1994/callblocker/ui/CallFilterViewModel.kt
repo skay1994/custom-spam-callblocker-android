@@ -11,19 +11,27 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.AppSettings
+import dev.skay1994.callblocker.data.BackupCodec
+import dev.skay1994.callblocker.data.BackupDecodeResult
+import dev.skay1994.callblocker.data.BackupEnvelope
+import dev.skay1994.callblocker.data.BackupKind
+import dev.skay1994.callblocker.data.BackupSettings
 import dev.skay1994.callblocker.data.BlockLog
+import dev.skay1994.callblocker.data.BlockLogCodec
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.DecodedBackup
 import dev.skay1994.callblocker.data.DefaultFilters
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
-import dev.skay1994.callblocker.data.JsonImportResult
+import dev.skay1994.callblocker.data.FilterImportResult
 import dev.skay1994.callblocker.data.PlainTextRuleParser
 import dev.skay1994.callblocker.data.RuleImportLimits
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
 import dev.skay1994.callblocker.data.RuleUpdateResult
 import dev.skay1994.callblocker.data.SettingsRepository
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
@@ -33,6 +41,7 @@ import dev.skay1994.callblocker.domain.RulePatternCodec
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +50,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -73,6 +83,8 @@ class CallFilterViewModel(
     private val sheet = MutableStateFlow(SheetDraft())
     private val scrollToEndSignal = MutableStateFlow(0L)
     private val message = MutableStateFlow<UiMessage?>(null)
+    private val exportSheetVisible = MutableStateFlow(false)
+    private val pendingImport = MutableStateFlow<DecodedBackup?>(null)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
     private val settingsLoaded = MutableStateFlow(false)
@@ -104,6 +116,7 @@ class CallFilterViewModel(
     private data class SettingsUi(
         val notifyBlockedCalls: Boolean = true,
         val useSystemColor: Boolean = true,
+        val accentColor: AccentColor = AccentColor.GRAY,
         val blocks: List<BlockLogEntry> = emptyList(),
     )
 
@@ -114,6 +127,15 @@ class CallFilterViewModel(
         val role: RoleState = RoleState(),
         val settings: SettingsUi = SettingsUi(),
     )
+
+    private data class Overlay(
+        val exportSheetVisible: Boolean = false,
+        val pendingImport: DecodedBackup? = null,
+    )
+
+    private val overlay: Flow<Overlay> = combine(exportSheetVisible, pendingImport) { visible, backup ->
+        Overlay(exportSheetVisible = visible, pendingImport = backup)
+    }
 
     private val settingsState: StateFlow<AppSettings> = settingsRepository.settings
         .onEach { settingsLoaded.value = true }
@@ -131,6 +153,7 @@ class CallFilterViewModel(
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
+            accentColor = settings.accentColor,
             blocks = blocks,
         )
     }
@@ -155,7 +178,8 @@ class CallFilterViewModel(
         ruleState,
         chrome,
         message,
-    ) { state, current, currentMessage ->
+        overlay,
+    ) { state, current, currentMessage, currentOverlay ->
         CallFilterUiState(
             isLoading = !current.frame.loaded,
             currentScreen = current.frame.screen,
@@ -175,12 +199,15 @@ class CallFilterViewModel(
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
             systemColorAvailable = dynamicColorAvailable,
+            accentColor = current.settings.accentColor,
             telemarketingModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == telemarketingKey
             },
             internationalModelAvailable = state.rules.none { rule ->
                 RuleKey.of(rule) == internationalKey
             },
+            exportSheetVisible = currentOverlay.exportSheetVisible,
+            pendingImportKind = currentOverlay.pendingImport?.kind,
             message = currentMessage,
         )
     }.stateIn(
@@ -268,6 +295,13 @@ class CallFilterViewModel(
     fun onUseSystemColorChange(enabled: Boolean) {
         coroutineScope.launch {
             runCatching { settingsRepository.setUseSystemColor(enabled) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    fun onAccentColorChange(color: AccentColor) {
+        coroutineScope.launch {
+            runCatching { settingsRepository.setAccentColor(color) }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
@@ -420,13 +454,23 @@ class CallFilterViewModel(
         persist { repository.setProtectionEnabled(enabled) }
     }
 
-    fun exportTo(uri: Uri) {
+    fun onOpenExportSheet() {
+        exportSheetVisible.value = true
+    }
+
+    fun onDismissExportSheet() {
+        exportSheetVisible.value = false
+    }
+
+    fun exportTo(uri: Uri, kind: BackupKind) {
         coroutineScope.launch {
-            val json = runCatching { repository.exportJson() }.getOrNull()
+            val json = runCatching { exportDocument(kind) }.getOrNull()
             val written = json != null && documents.write(uri, json)
             postText(if (written) R.string.snackbar_export_done else R.string.snackbar_export_failed)
         }
     }
+
+    suspend fun exportDocument(kind: BackupKind): String = BackupCodec.encode(buildEnvelope(kind))
 
     fun importFrom(uri: Uri) {
         coroutineScope.launch {
@@ -442,8 +486,48 @@ class CallFilterViewModel(
         coroutineScope.launch { handleImport(content) }
     }
 
+    fun confirmImport() {
+        val backup = pendingImport.value ?: return
+        pendingImport.value = null
+        coroutineScope.launch { applyBackup(backup) }
+    }
+
+    fun cancelImport() {
+        pendingImport.value = null
+    }
+
     fun onMessageShown() {
         message.value = null
+    }
+
+    private suspend fun buildEnvelope(kind: BackupKind): BackupEnvelope {
+        val rules = ruleState.value
+        val settings = settingsState.value
+
+        val settingsSection = if (kind == BackupKind.LOG) {
+            null
+        } else {
+            BackupSettings(
+                filters = rules.rules,
+                protectionEnabled = rules.protectionEnabled,
+                notifyBlockedCalls = settings.notifyBlockedCalls,
+                useSystemColor = settings.useSystemColor,
+                accentColor = settings.accentColor.name,
+            )
+        }
+        val logSection = if (kind == BackupKind.SETTINGS) {
+            null
+        } else {
+            blockLog.entries.first().takeLast(BlockLogCodec.MAX_ENTRIES)
+        }
+
+        return BackupEnvelope(
+            version = BackupEnvelope.CURRENT_VERSION,
+            exportedAt = Instant.now().toString(),
+            kind = kind,
+            settings = settingsSection,
+            blockLog = logSection,
+        )
     }
 
     private fun draftModels(
@@ -473,26 +557,73 @@ class CallFilterViewModel(
         return trimmed.startsWith(OBJECT_PREFIX) || trimmed.startsWith(ARRAY_PREFIX)
     }
 
-    private suspend fun importJsonDocument(content: String) {
-        val result = runCatching { repository.importJson(content) }.getOrNull()
-        when (result) {
-            null -> postText(R.string.snackbar_save_failed)
-            is JsonImportResult.Imported -> {
-                if (result.discardedRules == 0 && result.duplicateRules == 0) {
-                    postQuantity(R.plurals.imported_filters, result.ruleCount, result.ruleCount)
+    private fun importJsonDocument(content: String) {
+        when (val result = BackupCodec.decode(content)) {
+            BackupDecodeResult.Invalid -> postText(R.string.snackbar_invalid_file)
+            BackupDecodeResult.UnsupportedVersion -> postText(R.string.snackbar_unsupported_version)
+            is BackupDecodeResult.Success -> {
+                val backup = result.backup
+                val filters = backup.settings?.filters.orEmpty()
+                if (backup.hasSettings && filters.size > RuleImportLimits.MAX_RULES) {
+                    postText(R.string.snackbar_too_many_rules)
                 } else {
-                    postText(
-                        R.string.snackbar_import_details,
-                        result.ruleCount,
-                        result.discardedRules,
-                        result.duplicateRules,
-                    )
+                    pendingImport.value = backup
                 }
             }
-            JsonImportResult.Invalid -> postText(R.string.snackbar_invalid_file)
-            JsonImportResult.UnsupportedVersion -> postText(R.string.snackbar_unsupported_version)
-            JsonImportResult.TooManyRules -> postText(R.string.snackbar_too_many_rules)
         }
+    }
+
+    private suspend fun applyBackup(backup: DecodedBackup) {
+        val settings = backup.settings
+        if (settings != null) {
+            val result = runCatching {
+                repository.importFilters(settings.filters, settings.protectionEnabled)
+            }.getOrNull()
+            val failure = when (result) {
+                null -> R.string.snackbar_save_failed
+                FilterImportResult.Invalid -> R.string.snackbar_invalid_file
+                FilterImportResult.UnsupportedVersion -> R.string.snackbar_unsupported_version
+                FilterImportResult.TooManyRules -> R.string.snackbar_too_many_rules
+                is FilterImportResult.Imported -> null
+            }
+            if (failure != null) {
+                postText(failure)
+                return
+            }
+
+            var preferencesFailed = false
+            settings.notifyBlockedCalls?.let { enabled ->
+                if (runCatching { settingsRepository.setNotifyBlockedCalls(enabled) }.isFailure) {
+                    preferencesFailed = true
+                }
+            }
+            settings.useSystemColor?.let { enabled ->
+                if (runCatching { settingsRepository.setUseSystemColor(enabled) }.isFailure) {
+                    preferencesFailed = true
+                }
+            }
+            settings.accentColor
+                ?.let { stored -> AccentColor.entries.firstOrNull { color -> color.name == stored } }
+                ?.let { color ->
+                    if (runCatching { settingsRepository.setAccentColor(color) }.isFailure) {
+                        preferencesFailed = true
+                    }
+                }
+            if (preferencesFailed) {
+                postText(R.string.snackbar_save_failed)
+                return
+            }
+        }
+
+        backup.blockLog?.let { entries ->
+            val kept = entries.takeLast(BlockLogCodec.MAX_ENTRIES)
+            if (runCatching { blockLog.replace(kept) }.isFailure) {
+                postText(R.string.snackbar_save_failed)
+                return
+            }
+        }
+
+        postText(R.string.snackbar_import_done)
     }
 
     private suspend fun importPlainText(content: String) {

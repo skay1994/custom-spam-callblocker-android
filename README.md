@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 221 testes JVM |
+| Testes | JUnit 4 — 250 testes JVM |
 
 APK debug: ~31 MB. Permissões:
 
@@ -48,15 +48,18 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - **Permitir vence Bloquear**: uma exceção (ex.: DDD 31) libera o número mesmo com outro filtro
   bloqueando.
 - Chave única de **pausa** da proteção, com efeito imediato e sem confirmação.
-- Importa/exporta filtros em JSON e importa listas `.txt` (um padrão por linha).
+- **Exporta e importa por partes**: tudo (configuração + registro), só a configuração de
+  bloqueio ou só o registro de chamadas, em JSON; listas `.txt` também podem ser importadas.
 - Modelos de um toque para recriar os filtros padrão apagados por engano.
 - **Três telas** no menu lateral: Início, Bloqueios e Configurações.
 - **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
   padrão) e o horário; dá para limpar com confirmação.
 - **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações.
-- **Configurações**: ligar/desligar a notificação e escolher entre a **cor de destaque do
-  sistema** (Material You) e o **cinza do app** — o fundo neutro não muda ao alternar;
-  "Sobre" mostra a versão e "Nenhum dado sai do aparelho".
+- **Configurações**: ligar/desligar a notificação e escolher a **cor de destaque** — a cor do
+  sistema (Material You, com precedência quando ligada) ou uma das 11 cores do app (Azul,
+  Teal, Verde, Amarelo, Laranja, Vermelho, Rosa, Roxo, Índigo, Marrom e Cinza, o padrão), em
+  uma paleta recolhível. O fundo neutro não muda ao alternar; "Sobre" mostra a versão e
+  "Nenhum dado sai do aparelho".
 
 ## O que **não** faz
 
@@ -74,10 +77,11 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 O menu lateral (hambúrguer na barra superior) alterna entre:
 
 - **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
-  criar (com Importar/Exportar/Abrir telefone no menu de três pontos).
+  criar.
 - **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
   botão **Limpar** com confirmação.
-- **Configurações**: notificação de bloqueio, cor do sistema e "Sobre".
+- **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
+  "Abrir telefone" e "Sobre".
 
 ## Como um filtro é criado
 
@@ -116,6 +120,24 @@ Regras do formato:
 - Personalizado `3198333*` → `553198333*`
 - Internacional → sem padrão (`kind: INTERNATIONAL`)
 
+### Exportar e importar
+
+O botão **Exportar** abre uma folha com três opções, cada uma gravando um arquivo próprio pelo
+seletor de documentos do Android:
+
+| Opção | Arquivo | Conteúdo |
+|---|---|---|
+| Tudo | `bloqueio-tudo.json` | configuração de bloqueio + registro |
+| Só configuração de bloqueio | `bloqueio-config.json` | filtros, proteção e preferências |
+| Só registro de chamadas | `bloqueio-registro.json` | os últimos bloqueios |
+
+O arquivo v2 tem `version`, `kind` (`ALL`, `SETTINGS` ou `LOG`) e só as seções que vieram
+(`settings` e/ou `blockLog`); seções ausentes são `null`. A importação pede confirmação e
+substitui **apenas** o que o arquivo traz — importar "só configuração" não mexe no registro, e
+vice-versa. JSON v1 (filtros na raiz) continua sendo lido como configuração sem preferências;
+versões acima de 2, arquivos malformados e arquivos com a seção do `kind` faltando são recusados
+sem alterar nada. O registro importado guarda os 50 bloqueios mais recentes.
+
 ## Filtros que já vêm no app
 
 | Filtro | Padrão | Ação |
@@ -147,7 +169,7 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 221 testes
+./gradlew testDebugUnitTest    # 250 testes
 ./gradlew lintDebug
 ```
 

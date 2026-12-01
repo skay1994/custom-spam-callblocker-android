@@ -11,7 +11,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
@@ -67,6 +72,7 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -74,6 +80,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -99,6 +106,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,7 +117,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.skay1994.callblocker.BuildConfig
 import dev.skay1994.callblocker.R
+import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.fileName
+import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.BlockFilterLabel
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
@@ -118,9 +129,9 @@ import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
+import dev.skay1994.callblocker.ui.theme.roles
 import kotlinx.coroutines.launch
 
-private const val EXPORT_FILE_NAME = "filtros-bloqueio.json"
 private const val CONTENT_BOTTOM_PADDING = 96
 private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 @Composable
@@ -159,6 +170,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarScope = rememberCoroutineScope()
     var actionFilter by rememberSaveable { mutableStateOf(RuleActionFilter.ALL) }
+    var pendingExportKind by remember { mutableStateOf<BackupKind?>(null) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -169,7 +181,9 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
-        if (uri != null) viewModel.exportTo(uri)
+        val kind = pendingExportKind
+        pendingExportKind = null
+        if (uri != null && kind != null) viewModel.exportTo(uri, kind)
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -306,12 +320,46 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onNotifyBlockedCallsChange = viewModel::onNotifyBlockedCallsChange,
                     onUseSystemColorChange = viewModel::onUseSystemColorChange,
                     onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
+                    onAccentColorChange = viewModel::onAccentColorChange,
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
-                    onExport = { exportLauncher.launch(EXPORT_FILE_NAME) },
+                    onExport = viewModel::onOpenExportSheet,
                     onOpenDialer = { openDialer(context) },
                 )
             }
         }
+    }
+
+    if (uiState.exportSheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = viewModel::onDismissExportSheet,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            ExportSheet(
+                onSelect = { kind ->
+                    pendingExportKind = kind
+                    exportLauncher.launch(kind.fileName())
+                    viewModel.onDismissExportSheet()
+                },
+            )
+        }
+    }
+
+    uiState.pendingImportKind?.let { kind ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelImport,
+            title = { Text(stringResource(R.string.import_dialog_title)) },
+            text = { Text(stringResource(importDialogMessage(kind))) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmImport) {
+                    Text(stringResource(R.string.import_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelImport) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 
     if (uiState.sheetVisible) {
@@ -601,11 +649,13 @@ private fun SettingsScreen(
     onNotifyBlockedCallsChange: (Boolean) -> Unit,
     onUseSystemColorChange: (Boolean) -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
+    onAccentColorChange: (AccentColor) -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
     onOpenDialer: () -> Unit,
 ) {
     val context = LocalContext.current
+    var accentsExpanded by remember { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     var notificationsEnabled by remember {
@@ -693,6 +743,17 @@ private fun SettingsScreen(
             )
         }
 
+        if (!(uiState.useSystemColor && uiState.systemColorAvailable)) {
+            item(key = "settings-accents") {
+                AccentPaletteItem(
+                    current = uiState.accentColor,
+                    expanded = accentsExpanded,
+                    onToggle = { accentsExpanded = !accentsExpanded },
+                    onSelect = onAccentColorChange,
+                )
+            }
+        }
+
         item(key = "settings-divider-data") { HorizontalDivider() }
 
         item(key = "settings-data-title") {
@@ -748,6 +809,144 @@ private fun SettingsScreen(
             )
         }
     }
+}
+
+@StringRes
+private fun importDialogMessage(kind: BackupKind): Int = when (kind) {
+    BackupKind.ALL -> R.string.import_dialog_all
+    BackupKind.SETTINGS -> R.string.import_dialog_settings
+    BackupKind.LOG -> R.string.import_dialog_log
+}
+
+@Composable
+private fun ExportSheet(onSelect: (BackupKind) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.export_sheet_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        ExportOption(
+            title = R.string.export_option_all,
+            support = R.string.export_option_all_support,
+            onClick = { onSelect(BackupKind.ALL) },
+        )
+        ExportOption(
+            title = R.string.export_option_settings,
+            support = R.string.export_option_settings_support,
+            onClick = { onSelect(BackupKind.SETTINGS) },
+        )
+        ExportOption(
+            title = R.string.export_option_log,
+            support = R.string.export_option_log_support,
+            onClick = { onSelect(BackupKind.LOG) },
+        )
+    }
+}
+
+@Composable
+private fun ExportOption(@StringRes title: Int, @StringRes support: Int, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        colors = flatListItemColors(),
+        headlineContent = { Text(stringResource(title)) },
+        supportingContent = { Text(stringResource(support)) },
+    )
+}
+
+@Composable
+private fun AccentPaletteItem(
+    current: AccentColor,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelect: (AccentColor) -> Unit,
+) {
+    val currentRoles = current.roles(isSystemInDarkTheme())
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "accent-chevron",
+    )
+
+    Column {
+        ListItem(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onToggle),
+            colors = flatListItemColors(),
+            leadingContent = {
+                Surface(
+                    modifier = Modifier.size(24.dp),
+                    shape = CircleShape,
+                    color = currentRoles.primary,
+                ) {}
+            },
+            headlineContent = { Text(stringResource(R.string.settings_accents_title)) },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.rotate(chevronRotation),
+                )
+            },
+        )
+
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                AccentColor.entries.forEach { color ->
+                    AccentListItem(
+                        color = color,
+                        selected = current == color,
+                        onClick = { onSelect(color) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccentListItem(
+    color: AccentColor,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val roles = color.roles(isSystemInDarkTheme())
+
+    ListItem(
+        modifier = Modifier.clickable(role = Role.RadioButton, onClick = onClick),
+        colors = flatListItemColors(),
+        leadingContent = {
+            Surface(
+                modifier = Modifier.size(24.dp),
+                shape = CircleShape,
+                color = roles.primary,
+            ) {}
+        },
+        headlineContent = { Text(stringResource(accentLabel(color))) },
+        trailingContent = {
+            RadioButton(
+                selected = selected,
+                onClick = onClick,
+            )
+        },
+    )
+}
+
+@StringRes
+private fun accentLabel(color: AccentColor): Int = when (color) {
+    AccentColor.BLUE -> R.string.accent_blue
+    AccentColor.TEAL -> R.string.accent_teal
+    AccentColor.GREEN -> R.string.accent_green
+    AccentColor.YELLOW -> R.string.accent_yellow
+    AccentColor.ORANGE -> R.string.accent_orange
+    AccentColor.RED -> R.string.accent_red
+    AccentColor.PINK -> R.string.accent_pink
+    AccentColor.PURPLE -> R.string.accent_purple
+    AccentColor.INDIGO -> R.string.accent_indigo
+    AccentColor.BROWN -> R.string.accent_brown
+    AccentColor.GRAY -> R.string.accent_gray
 }
 
 @Composable

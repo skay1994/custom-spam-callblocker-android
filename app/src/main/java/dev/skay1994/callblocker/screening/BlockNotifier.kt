@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 object BlockNotifier {
 
-    private const val CHANNEL_ID = "blocked_calls"
+    internal const val CHANNEL_ID = "blocked_calls"
     private val notificationIds = AtomicInteger(0)
 
     fun publish(context: Context, entry: BlockLogEntry, filterLabel: String, enabled: Boolean) {

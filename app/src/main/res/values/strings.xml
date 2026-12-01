@@ -28,8 +28,20 @@
     <string name="settings_notify_blocked">O sistema está bloqueando as notificações deste app.</string>
     <string name="settings_section_appearance">Aparência</string>
     <string name="settings_system_color_title">Usar a cor do sistema</string>
+    <string name="settings_accents_title">Cor de destaque</string>
+    <string name="accent_blue">Azul</string>
+    <string name="accent_teal">Teal</string>
+    <string name="accent_green">Verde</string>
+    <string name="accent_yellow">Amarelo</string>
+    <string name="accent_orange">Laranja</string>
+    <string name="accent_red">Vermelho</string>
+    <string name="accent_pink">Rosa</string>
+    <string name="accent_purple">Roxo</string>
+    <string name="accent_indigo">Índigo</string>
+    <string name="accent_brown">Marrom</string>
+    <string name="accent_gray">Cinza</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
-    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: usa o cinza do app.</string>
+    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: escolha uma cor do app.</string>
     <string name="settings_section_data">Dados</string>
     <string name="settings_section_about">Sobre</string>
     <string name="settings_about_version">Versão %1$s</string>
@@ -100,6 +112,19 @@
 
     <string name="import_rules">Importar</string>
     <string name="export_rules">Exportar</string>
+    <string name="export_sheet_title">Exportar</string>
+    <string name="export_option_all">Tudo</string>
+    <string name="export_option_all_support">Configuração de bloqueio e registro de chamadas</string>
+    <string name="export_option_settings">Só configuração de bloqueio</string>
+    <string name="export_option_settings_support">Filtros, proteção e preferências</string>
+    <string name="export_option_log">Só registro de chamadas</string>
+    <string name="export_option_log_support">Os últimos bloqueios</string>
+    <string name="import_dialog_title">Importar</string>
+    <string name="import_dialog_all">O arquivo contém configuração e registro. Importar substitui os dois.</string>
+    <string name="import_dialog_settings">O arquivo contém somente configuração de bloqueio. Importar substitui filtros, proteção e preferências.</string>
+    <string name="import_dialog_log">O arquivo contém somente registro de chamadas. Importar substitui os bloqueios.</string>
+    <string name="import_confirm">Importar</string>
+    <string name="snackbar_import_done">Arquivo importado</string>
 
     <string name="rule_type_ddd">DDD</string>
     <string name="rule_type_prefix">Prefixo</string>
@@ -116,7 +141,7 @@
     <string name="model_international_title">Chamadas internacionais</string>
     <string name="section_create_from_scratch">Criar do zero</string>
 
-    <string name="snackbar_export_done">Filtros exportados</string>
+    <string name="snackbar_export_done">Arquivo exportado</string>
     <string name="snackbar_export_failed">Não foi possível exportar</string>
     <string name="snackbar_import_unreadable">Não foi possível ler o arquivo</string>
     <string name="snackbar_invalid_file">Arquivo inválido</string>
@@ -134,11 +159,6 @@
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>
     <string name="snackbar_text_import">Filtros adicionados: %1$d. Linhas ignoradas: %2$d. Duplicados: %3$d.</string>
-    <string name="snackbar_import_details">Filtros importados: %1$d. Inválidos: %2$d. Duplicados: %3$d.</string>
-    <plurals name="imported_filters">
-        <item quantity="one">%d filtro importado</item>
-        <item quantity="other">%d filtros importados</item>
-    </plurals>
     <plurals name="added_filters">
         <item quantity="one">%d filtro adicionado</item>
         <item quantity="other">%d filtros adicionados</item>

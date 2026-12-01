@@ -14,16 +14,16 @@
   com esses dígitos depois do código do país.
 - **Permitir vence bloquear.** Sem correspondência, a chamada passa.
 - Chave única de **pausa** da proteção, sem confirmação e sem prazo para reativar.
-- Importa e exporta filtros (JSON) e importa listas simples (`.txt`, um padrão por linha).
-- Importa listas de números por arquivo. Fontes externas com download automático **não** estão
-  implementadas nesta versão: o app não tem permissão de rede.
+- Exporta e importa **por partes** (tudo, só configuração ou só registro) em JSON, e importa
+  listas simples (`.txt`, um padrão por linha).
+- Fontes externas opcionais: só baixa a lista que o usuário ativar; a decisão continua local.
 - Três telas no menu lateral: **Início**, **Bloqueios** e **Configurações**.
 - **Bloqueios** guarda os últimos 50 com número formatado, filtro que decidiu e horário, e
   permite **liberar o número** ali mesmo (filtro ALLOW exato, com "Desfazer").
 - A lista de filtros pode ser filtrada por **Todos / Bloquear / Permitir** (estado só de UI).
 - **Notificação** de chamada bloqueada, com chave própria em Configurações (padrão ligada).
-- **Configurações**: cor do sistema (Material You) ou paleta neutra, e "Sobre".
-
+- **Configurações**: cor de destaque — cor do sistema (Material You) com precedência, ou
+  um dos 11 accents do app (padrão Cinza) — e "Sobre".
 
 ## O que **não** faz
 
@@ -80,11 +80,17 @@
     "O Android precisa liberar…" ou "papel indisponível"), com "Ativar bloqueio" quando falta e
     sem botão inerte quando o aparelho não oferece a triagem; a chave de proteção continua sendo
     o controle independente do usuário.
-12. **Configurações** guarda as chaves de notificação e de cor do sistema (ambas ligadas por
-    padrão) e mostra "Sobre" com versão e "Nenhum dado sai do aparelho". A cor do sistema usa
-    Material You no Android 12+; sem ele, a paleta neutra do app.
+12. **Configurações** guarda as chaves de notificação, de cor do sistema (ligada por padrão) e
+    do accent escolhido (padrão Cinza), e mostra "Sobre" com versão e "Nenhum dado sai do
+    aparelho". A cor do sistema usa Material You no Android 12+ e tem precedência quando ligada;
+    desligada, vale o accent escolhido entre Azul, Teal, Verde, Amarelo, Laranja, Vermelho, Rosa,
+    Roxo, Índigo, Marrom e Cinza. As superfícies neutras não mudam com a escolha.
 13. Importação/exportação usam o seletor de documentos do Android (sem permissão de
-    armazenamento); "Abrir telefone" no menu usa `ACTION_DIAL`, sem `ACTION_CALL`.
+    armazenamento). O envelope v2 traz `version`, `kind` (`ALL`/`SETTINGS`/`LOG`) e só as
+    seções que o arquivo contém (`settings` e/ou `blockLog`); a importação confirma antes e
+    aplica apenas o que veio. O v1 (filtros na raiz) continua entrando como configuração sem
+    preferências; versões acima de 2 e arquivos inválidos mantêm os dados atuais. "Abrir
+    telefone" usa `ACTION_DIAL`, sem `ACTION_CALL`.
 14. Nenhum caminho da chamada acessa rede; o manifest declara só `POST_NOTIFICATIONS` (usuário)
     e o serviço com `BIND_SCREENING_SERVICE`.
 

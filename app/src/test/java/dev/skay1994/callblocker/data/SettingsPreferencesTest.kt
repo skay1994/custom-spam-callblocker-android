@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.data
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.preferencesOf
+import dev.skay1994.callblocker.domain.AccentColor
 import java.io.IOException
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
@@ -33,6 +34,23 @@ class SettingsPreferencesTest {
 
         assertFalse(settings.notifyBlockedCalls)
         assertFalse(settings.useSystemColor)
+    }
+
+    @Test
+    fun `accent defaults to gray and is persisted`() {
+        assertEquals(AccentColor.GRAY, emptyPreferences().toAppSettings().accentColor)
+
+        val preferences = mutablePreferencesOf()
+        preferences.applyAccentColor(AccentColor.BLUE)
+
+        assertEquals(AccentColor.BLUE, preferences.toAppSettings().accentColor)
+    }
+
+    @Test
+    fun `unknown stored accent falls back to gray`() {
+        val preferences = preferencesOf(SettingsKeys.ACCENT_COLOR to "MAGENTA")
+
+        assertEquals(AccentColor.GRAY, preferences.toAppSettings().accentColor)
     }
 
     @Test
