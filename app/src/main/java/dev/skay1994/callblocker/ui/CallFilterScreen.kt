@@ -96,7 +96,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -702,16 +701,17 @@ private fun SettingsScreen(
             )
         }
 
-        item(key = "settings-accents-title") {
-            SettingsSectionTitle(R.string.settings_accents_title)
-        }
-        items(AccentColor.entries.toList(), key = { color -> "accent-" + color.name }) { color ->
-            AccentListItem(
-                color = color,
-                selected = uiState.accentColor == color,
-                enabled = !(uiState.useSystemColor && uiState.systemColorAvailable),
-                onClick = { onAccentColorChange(color) },
-            )
+        if (!(uiState.useSystemColor && uiState.systemColorAvailable)) {
+            item(key = "settings-accents-title") {
+                SettingsSectionTitle(R.string.settings_accents_title)
+            }
+            items(AccentColor.entries.toList(), key = { color -> "accent-" + color.name }) { color ->
+                AccentListItem(
+                    color = color,
+                    selected = uiState.accentColor == color,
+                    onClick = { onAccentColorChange(color) },
+                )
+            }
         }
 
         item(key = "settings-divider-data") { HorizontalDivider() }
@@ -775,15 +775,12 @@ private fun SettingsScreen(
 private fun AccentListItem(
     color: AccentColor,
     selected: Boolean,
-    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     val roles = color.roles(isSystemInDarkTheme())
 
     ListItem(
-        modifier = Modifier
-            .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.5f),
+        modifier = Modifier.clickable(role = Role.RadioButton, onClick = onClick),
         colors = flatListItemColors(),
         leadingContent = {
             Surface(
@@ -797,7 +794,6 @@ private fun AccentListItem(
             RadioButton(
                 selected = selected,
                 onClick = onClick,
-                enabled = enabled,
             )
         },
     )

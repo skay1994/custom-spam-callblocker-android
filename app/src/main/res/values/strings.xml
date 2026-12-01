@@ -41,7 +41,7 @@
     <string name="accent_brown">Marrom</string>
     <string name="accent_gray">Cinza</string>
     <string name="settings_system_color_unavailable">Este aparelho não oferece a cor do sistema.</string>
-    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: usa o cinza do app.</string>
+    <string name="settings_system_color_support">Segue a cor de destaque do Android. Desligado: escolha uma cor do app.</string>
     <string name="settings_section_data">Dados</string>
     <string name="settings_section_about">Sobre</string>
     <string name="settings_about_version">Versão %1$s</string>
