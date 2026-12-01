@@ -1357,7 +1357,7 @@ private fun RuleSheet(
                 onValueChange = onInputChange,
                 label = stringResource(R.string.field_ddd),
                 placeholder = stringResource(R.string.builder_ddd_placeholder),
-                keyboardType = KeyboardType.Ascii,
+                keyboardType = KeyboardType.Phone,
                 isValid = isValid,
                 onSubmit = onSubmit,
             )
@@ -1375,7 +1375,7 @@ private fun RuleSheet(
                 onValueChange = onInputChange,
                 label = stringResource(R.string.field_number),
                 placeholder = stringResource(R.string.builder_pattern_placeholder),
-                keyboardType = KeyboardType.Ascii,
+                keyboardType = KeyboardType.Phone,
                 supportingText = stringResource(R.string.builder_pattern_support),
                 isValid = isValid,
                 onSubmit = onSubmit,

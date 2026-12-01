@@ -35,6 +35,7 @@ import dev.skay1994.callblocker.domain.AccentColor
 import dev.skay1994.callblocker.domain.FilterAction
 import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.RuleDraftParser
+import dev.skay1994.callblocker.domain.RuleInputSanitizer
 import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
@@ -370,7 +371,8 @@ class CallFilterViewModel(
     }
 
     fun onDraftInputChange(input: String) {
-        sheet.value = sheet.value.copy(input = input)
+        val kind = sheet.value.kind
+        sheet.value = sheet.value.copy(input = RuleInputSanitizer.sanitize(kind, input))
     }
 
     fun onDraftDescriptionChange(description: String) {
