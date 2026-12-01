@@ -23,7 +23,10 @@ Projeto escrito por agentes de IA no **OpenCode**, com revisão a cada etapa.
 | Implementação (subagentes) e revisão de código/visual | **DeepSeek V4.1 Flash 1017** (`opencode-go`) |
 | Revisão automática de código (`open-code-review` / OCR) | **hy4-flash** |
 
-- Os subagentes herdam o modelo da sessão; não houve troca manual de modelo por tarefa.
+- Registro conferido nas sessões do OpenCode (`model.id` de cada mensagem): o agente `plan`
+  rodou `gpt-6-luna`; `build` e os subagentes `general` rodaram `deepseek-v4.1-flash`; o
+  `open-code-review` rodou `hy4-flash`. Os subagentes herdam o modelo da sessão, sem troca manual
+  por tarefa.
 - **Processo:** cada etapa passava por um revisor de código (Android moderno, correção, gambiarra) e
   um revisor visual (só screenshots, com nota); só avançava sem achados bloqueantes e com o visual
   aprovado. Os achados voltavam ao implementador até zerar.
