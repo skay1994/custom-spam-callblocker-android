@@ -15,10 +15,12 @@
     <string name="block_log_empty_title">Nenhum bloqueio</string>
     <string name="block_log_empty">Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_empty_paused">O bloqueio está pausado.</string>
-    <string name="block_log_clear">Limpar</string>
     <string name="block_log_clear_title">Limpar bloqueios?</string>
     <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
     <string name="block_log_clear_confirm">Limpar</string>
+    <string name="block_log_clear_content_description">Limpar histórico</string>
+    <string name="block_log_more_actions">Opções do registro</string>
+    <string name="block_log_call">Ligar</string>
     <string name="block_log_filter_and_time">%1$s · %2$s</string>
 
     <string name="settings_section_notifications">Notificações</string>

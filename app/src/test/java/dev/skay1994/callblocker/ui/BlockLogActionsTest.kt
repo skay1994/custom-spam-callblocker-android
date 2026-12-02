@@ -1,0 +1,69 @@
+package dev.skay1994.callblocker.ui
+
+import android.content.Intent
+import android.net.Uri
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class BlockLogActionsTest {
+
+    @Test
+    fun `dial intent opens the dialer with the e164 number and no extras`() {
+        val intent = requireNotNull(dialIntent("5511988887777"))
+
+        assertEquals(Intent.ACTION_DIAL, intent.action)
+        assertEquals(Uri.parse("tel:5511988887777"), intent.data)
+        assertNull(intent.extras)
+        assertNull(intent.component)
+    }
+
+    @Test
+    fun `dial intent strips formatting and is null without digits`() {
+        assertEquals(
+            Uri.parse("tel:5511988887777"),
+            dialIntent("+55 (11) 98888-7777")?.data,
+        )
+        assertNull(dialIntent(""))
+        assertNull(dialIntent("sem número"))
+    }
+
+    @Test
+    fun `brazilian number can be allowed and called`() {
+        val actions = blockLogActions("5511988887777", alreadyAllowed = false)
+
+        assertEquals(AllowActionState.ALLOW, actions.allow)
+        assertTrue(actions.canCall)
+    }
+
+    @Test
+    fun `already allowed number disables the allow action but keeps the call`() {
+        val actions = blockLogActions("5511988887777", alreadyAllowed = true)
+
+        assertEquals(AllowActionState.ALREADY_ALLOWED, actions.allow)
+        assertTrue(actions.canCall)
+    }
+
+    @Test
+    fun `foreign number cannot be allowed but can be called`() {
+        val actions = blockLogActions("14155550100", alreadyAllowed = false)
+
+        assertEquals(AllowActionState.UNAVAILABLE, actions.allow)
+        assertTrue(actions.canCall)
+    }
+
+    @Test
+    fun `number without digits disables both actions`() {
+        val actions = blockLogActions("sem número", alreadyAllowed = false)
+
+        assertEquals(AllowActionState.UNAVAILABLE, actions.allow)
+        assertFalse(actions.canCall)
+    }
+}

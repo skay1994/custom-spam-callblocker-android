@@ -108,7 +108,8 @@ O menu lateral (hambúrguer na barra superior) alterna entre:
   criar. Abaixo de "Filtros", uma linha lembra que Permitir vence Bloquear; no chip **Todos** as
   regras Permitir aparecem antes das Bloquear, sem mudar a decisão.
 - **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
-  botão **Limpar** com confirmação.
+  a lixeira no topo limpa com confirmação e o menu de cada registro permite liberar o número
+  (filtro ALLOW com Desfazer) ou abrir o discador.
 - **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
   "Abrir telefone" e "Sobre".
 

@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -42,11 +41,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -54,6 +54,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -131,7 +132,6 @@ import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.PhoneNumberFormatter
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
-import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.screening.BlockNotifier
 import dev.skay1994.callblocker.ui.theme.roles
@@ -178,6 +178,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val snackbarScope = rememberCoroutineScope()
     var actionFilter by rememberSaveable { mutableStateOf(RuleActionFilter.ALL) }
     var pendingExportKind by remember { mutableStateOf<BackupKind?>(null) }
+    var confirmClearBlocks by remember { mutableStateOf(false) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -279,6 +280,16 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                             )
                         }
                     },
+                    actions = {
+                        if (uiState.currentScreen == Screen.BLOCKS && uiState.recentBlocks.isNotEmpty()) {
+                            IconButton(onClick = { confirmClearBlocks = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.block_log_clear_content_description),
+                                )
+                            }
+                        }
+                    },
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -319,7 +330,6 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
-                    onClear = viewModel::clearBlockLog,
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     uiState = uiState,
@@ -364,6 +374,29 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelImport) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmClearBlocks) {
+        AlertDialog(
+            onDismissRequest = { confirmClearBlocks = false },
+            title = { Text(stringResource(R.string.block_log_clear_title)) },
+            text = { Text(stringResource(R.string.block_log_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearBlocks = false
+                        viewModel.clearBlockLog()
+                    },
+                ) {
+                    Text(stringResource(R.string.block_log_clear_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearBlocks = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -518,9 +551,7 @@ private fun BlockLogScreen(
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
     onAllowNumber: (BlockLogEntry) -> Unit,
-    onClear: () -> Unit,
 ) {
-    var confirmClear by remember { mutableStateOf(false) }
     val latest = blocks.asReversed()
 
     LazyColumn(
@@ -566,60 +597,26 @@ private fun BlockLogScreen(
                 }
             }
         } else {
-            item(key = "block-log-clear") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = { confirmClear = true }) {
-                        Text(stringResource(R.string.block_log_clear))
-                    }
-                }
-            }
-            itemsIndexed(
-                items = latest,
-                key = { index, entry ->
-                    entry.id.takeIf { id -> id.isNotEmpty() }
-                        ?: "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
-                },
-            ) { index, entry ->
-                Column {
+            latest.forEachIndexed { index, entry ->
+                item(key = blockLogKey(entry, index)) {
                     BlockLogRow(
                         entry = entry,
                         alreadyAllowed = isNumberAllowed(entry.number, rules),
                         onAllow = { onAllowNumber(entry) },
                     )
-                    if (index != latest.lastIndex) {
-                        HorizontalDivider()
-                    }
+                }
+                if (index != latest.lastIndex) {
+                    item(key = "block-divider-$index") { HorizontalDivider() }
                 }
             }
         }
     }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.block_log_clear_title)) },
-            text = { Text(stringResource(R.string.block_log_clear_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClear = false
-                        onClear()
-                    },
-                ) {
-                    Text(stringResource(R.string.block_log_clear_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
 }
+
+private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
+    entry.id.ifEmpty {
+        "block-" + entry.blockedAt + "-" + entry.number + "-" + entry.pattern + "-" + index
+    }
 
 @Composable
 private fun BlockLogRow(
@@ -627,6 +624,8 @@ private fun BlockLogRow(
     alreadyAllowed: Boolean,
     onAllow: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var menuExpanded by remember { mutableStateOf(false) }
     val filterLabel = BlockFilterLabel.of(
         description = entry.description,
         pattern = entry.pattern,
@@ -635,26 +634,18 @@ private fun BlockLogRow(
             else -> stringResource(R.string.rule_international_title)
         },
     )
-    val action: (@Composable () -> Unit)? = if (!isAllowableNumber(entry.number)) {
-        null
-    } else {
-        {
-            IconButton(onClick = onAllow, enabled = !alreadyAllowed) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = stringResource(
-                        if (alreadyAllowed) {
-                            R.string.action_already_allowed
-                        } else {
-                            R.string.action_allow_number
-                        },
-                    ),
-                )
-            }
-        }
+    val actions = blockLogActions(entry.number, alreadyAllowed)
+    val allowLabel = when (actions.allow) {
+        AllowActionState.ALREADY_ALLOWED -> R.string.action_already_allowed
+        else -> R.string.action_allow_number
     }
 
     ListItem(
+        modifier = Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = stringResource(R.string.block_log_more_actions),
+            onClick = { menuExpanded = true },
+        ),
         colors = flatListItemColors(),
         headlineContent = {
             Text(
@@ -676,7 +667,39 @@ private fun BlockLogRow(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        trailingContent = action,
+        trailingContent = {
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.block_log_more_actions),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(allowLabel)) },
+                        enabled = actions.allow == AllowActionState.ALLOW,
+                        onClick = {
+                            menuExpanded = false
+                            onAllow()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.block_log_call)) },
+                        enabled = actions.canCall,
+                        onClick = {
+                            menuExpanded = false
+                            dialIntent(entry.number)?.let { intent ->
+                                runCatching { context.startActivity(intent) }
+                            }
+                        },
+                    )
+                }
+            }
+        },
     )
 }
 

@@ -143,7 +143,17 @@ class ScreenshotTest {
     }
 
     private fun captureBlockLog(dark: Boolean) {
-        val viewModel = viewModel(blocks = demoBlocks())
+        // O segundo registro já está coberto por um ALLOW exato: a ação "permitir" fica desabilitada.
+        val rules = listOf(
+            FilterRule(
+                id = "allow-blocked-number",
+                pattern = "5511977776666",
+                action = FilterAction.ALLOW,
+                kind = RuleKind.PATTERN,
+                description = "Trabalho",
+            ),
+        )
+        val viewModel = viewModel(rules = rules, blocks = demoBlocks())
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
