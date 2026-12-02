@@ -341,18 +341,9 @@ class CallFilterViewModel(
 
     private fun restoreBlock(entry: BlockLogEntry) {
         coroutineScope.launch {
-            runCatching {
-                val current = blockLog.entries.first()
-                blockLog.replace(
-                    (current + entry)
-                        .sortedBy { block -> block.blockedAt }
-                        .takeLast(BlockLogCodec.MAX_ENTRIES),
-                )
-            }.onSuccess {
-                postText(R.string.snackbar_block_restored)
-            }.onFailure {
-                postText(R.string.snackbar_save_failed)
-            }
+            runCatching { blockLog.insertIfMissing(entry) }
+                .onSuccess { postText(R.string.snackbar_block_restored) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 

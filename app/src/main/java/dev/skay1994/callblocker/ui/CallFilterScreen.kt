@@ -111,6 +111,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -721,7 +722,10 @@ private fun BlockLogRow(
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { onExpandedChange(true) }) {
+                IconButton(
+                    onClick = { onExpandedChange(true) },
+                    modifier = Modifier.clearAndSetSemantics { },
+                ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
                         contentDescription = null,

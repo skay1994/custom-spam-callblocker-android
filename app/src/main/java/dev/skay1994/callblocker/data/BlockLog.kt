@@ -24,5 +24,7 @@ interface BlockLog {
 
     suspend fun remove(entry: BlockLogEntry)
 
+    suspend fun insertIfMissing(entry: BlockLogEntry)
+
     suspend fun clear()
 }

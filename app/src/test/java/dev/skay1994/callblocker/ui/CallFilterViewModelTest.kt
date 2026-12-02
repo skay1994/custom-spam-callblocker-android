@@ -218,6 +218,23 @@ class CallFilterViewModelTest {
             flow.value = flow.value.filterNot { existing -> existing == entry }
         }
 
+        override suspend fun insertIfMissing(entry: BlockLogEntry) {
+            val exists = flow.value.any { stored ->
+                if (entry.id.isNotEmpty()) {
+                    stored.id == entry.id
+                } else {
+                    stored.blockedAt == entry.blockedAt &&
+                        stored.number == entry.number &&
+                        stored.pattern == entry.pattern
+                }
+            }
+            if (exists) return
+
+            flow.value = (flow.value + entry)
+                .sortedBy { block -> block.blockedAt }
+                .takeLast(BlockLogCodec.MAX_ENTRIES)
+        }
+
         override suspend fun clear() {
             cleared = true
             flow.value = emptyList()
@@ -380,13 +397,21 @@ class CallFilterViewModelTest {
         val removedMessage = viewModel.uiState.value.message as UiMessage.BlockRemoved
         assertEquals(R.string.snackbar_block_removed, removedMessage.textResId)
 
+        // Um bloqueio novo chega entre remover e desfazer.
+        val newBlock = blockEntry("block-3").copy(blockedAt = 1_700_000_002_000)
+        runBlocking { blockLog.record(newBlock) }
+
         viewModel.onMessageAction(removedMessage)
 
-        assertEquals(listOf(first, second), blockLog.current)
+        assertEquals(listOf(first, second, newBlock), blockLog.current)
         assertEquals(
             R.string.snackbar_block_restored,
             (viewModel.uiState.value.message as UiMessage.Text).textResId,
         )
+
+        // Desfazer duas vezes não duplica.
+        viewModel.onMessageAction(removedMessage)
+        assertEquals(listOf(first, second, newBlock), blockLog.current)
     }
 
     @Test

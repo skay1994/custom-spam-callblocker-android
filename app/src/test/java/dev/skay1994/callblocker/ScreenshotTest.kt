@@ -315,6 +315,7 @@ class ScreenshotTest {
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit
         override suspend fun remove(entry: BlockLogEntry) = Unit
+        override suspend fun insertIfMissing(entry: BlockLogEntry) = Unit
         override suspend fun clear() {
             flow.value = emptyList()
         }
