@@ -218,6 +218,7 @@ class CallFilterViewModelTest {
         var failure: Throwable? = null
         var removeGate: CompletableDeferred<Unit>? = null
         var clearGate: CompletableDeferred<Unit>? = null
+        var clearCalls = 0
         var total: Long = maxOf(initialTotal, initial.size.toLong())
             private set
         val current: List<BlockLogEntry> get() = flow.value.entries
@@ -263,6 +264,7 @@ class CallFilterViewModelTest {
         }
 
         override suspend fun clear() {
+            clearCalls += 1
             clearGate?.await()
             failure?.let { throw it }
             cleared = true
@@ -1685,23 +1687,36 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `failed clear restores the pending undo`() {
+    fun `failed clear keeps the epoch and the published undo`() {
         val entry = blockEntry("b1")
         val blockLog = FakeBlockLog(listOf(entry))
         val viewModel = viewModel(blockLog = blockLog)
 
         viewModel.onBlockLogEntryRemove(entry)
-        assertTrue(viewModel.uiState.value.message is UiMessage.BlockRemoved)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
 
         blockLog.failure = IOException("disco cheio")
         viewModel.clearBlockLog()
-
-        val message = viewModel.uiState.value.message
-        assertTrue(message is UiMessage.BlockRemoved)
-        viewModel.onMessageAction(message as UiMessage.BlockRemoved)
+        viewModel.onMessageAction(removed)
 
         assertEquals(listOf(entry), blockLog.current)
         assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `concurrent clear only calls the repository once`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply { clearGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.clearBlockLog()
+        viewModel.clearBlockLog()
+
+        assertEquals(1, blockLog.clearCalls)
+
+        gate.complete(Unit)
+        assertEquals(1, blockLog.clearCalls)
     }
 
     @Test

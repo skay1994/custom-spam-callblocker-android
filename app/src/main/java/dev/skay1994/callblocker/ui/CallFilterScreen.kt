@@ -249,7 +249,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         }
     }
 
-    var handledClearSignal by rememberSaveable { mutableLongStateOf(0L) }
+    var handledClearSignal by remember { mutableLongStateOf(uiState.clearSignal) }
     LaunchedEffect(uiState.clearSignal) {
         if (uiState.clearSignal > handledClearSignal) {
             handledClearSignal = uiState.clearSignal

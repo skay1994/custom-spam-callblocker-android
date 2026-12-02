@@ -48,6 +48,7 @@ import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +106,8 @@ class CallFilterViewModel(
     private val screen = MutableStateFlow(Screen.HOME)
     private val nowRefresh = MutableStateFlow(0L)
     private var logEpoch = 0L
+    private var isBlockLogClearing = false
+    private var lastBlockRemoved: UiMessage.BlockRemoved? = null
     private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
@@ -321,7 +324,9 @@ class CallFilterViewModel(
     fun onMessageAction(message: UiMessage) {
         when (message) {
             is UiMessage.BlockRemoved -> {
-                if (message.epoch == logEpoch) restoreBlock(message.entry)
+                if (!isBlockLogClearing && message.epoch == logEpoch) {
+                    restoreBlock(message.entry)
+                }
             }
             is UiMessage.AllowRuleRemoved -> {
                 coroutineScope.launch {
@@ -367,13 +372,15 @@ class CallFilterViewModel(
                 .onSuccess {
                     if (epoch != logEpoch) return@onSuccess
                     lastMessageId += 1
-                    message.value = UiMessage.BlockRemoved(
+                    val removedMessage = UiMessage.BlockRemoved(
                         textResId = R.string.snackbar_block_removed,
                         entry = entry,
                         epoch = epoch,
                         id = lastMessageId,
                         actionLabelResId = R.string.action_undo,
                     )
+                    message.value = removedMessage
+                    lastBlockRemoved = removedMessage
                 }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
@@ -456,27 +463,27 @@ class CallFilterViewModel(
         runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
-        val epochBefore = logEpoch
-        val pendingUndo = message.value as? UiMessage.BlockRemoved
-
-        // Invalida já qualquer "Desfazer" visível ou em voo: durante o clear suspenso ele não
-        // pode disputar a escrita com a limpeza. Em falha, a época e o Desfazer voltam.
-        logEpoch += 1
-        message.value = null
+        if (isBlockLogClearing) return
+        isBlockLogClearing = true
 
         coroutineScope.launch {
-            runCatching { blockLog.clear() }
-                .onSuccess {
-                    clearSignal.value += 1
-                }
-                .onFailure {
-                    logEpoch = epochBefore
-                    if (pendingUndo != null) {
-                        message.value = pendingUndo
-                    } else {
-                        postText(R.string.snackbar_save_failed)
-                    }
-                }
+            try {
+                blockLog.clear()
+                // A limpeza venceu: agora sim o Desfazer pendente perde a validade.
+                logEpoch += 1
+                lastBlockRemoved = null
+                message.value = null
+                clearSignal.value += 1
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                // A lista continua na tela; se havia um Desfazer válido, ele segue funcionando
+                // (a época não mudou). Sem Desfazer, avisa que a limpeza falhou.
+                val undoPending = lastBlockRemoved?.epoch == logEpoch
+                if (!undoPending) postText(R.string.snackbar_save_failed)
+            } finally {
+                isBlockLogClearing = false
+            }
         }
     }
 
@@ -802,6 +809,7 @@ class CallFilterViewModel(
         if (backup.blockLog != null) {
             // Importou um histórico novo: o Desfazer de uma remoção anterior não vale mais.
             logEpoch += 1
+            lastBlockRemoved = null
         }
         postText(R.string.snackbar_import_done)
     }
