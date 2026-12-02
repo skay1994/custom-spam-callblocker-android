@@ -465,8 +465,12 @@ class CallFilterViewModelTest {
             context.getString(R.string.block_log_none_last_7_days),
         )
         assertEquals(
-            "3 registros guardados",
-            context.resources.getQuantityString(R.plurals.block_log_saved_records, 3, 3),
+            "3 registros",
+            context.resources.getQuantityString(R.plurals.block_log_records, 3, 3),
+        )
+        assertEquals(
+            "0 registros",
+            context.resources.getQuantityString(R.plurals.block_log_records, 0, 0),
         )
     }
 
@@ -1664,6 +1668,24 @@ class CallFilterViewModelTest {
 
         viewModel.onDismissExportSheet()
         assertFalse(viewModel.uiState.value.exportSheetVisible)
+    }
+
+    @Test
+    fun `clearing after the snackbar was shown invalidates the old undo`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+        assertNull(viewModel.uiState.value.message)
+
+        viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+
+        assertTrue(blockLog.current.isEmpty())
+        assertEquals(0L, blockLog.total)
     }
 
     @Test

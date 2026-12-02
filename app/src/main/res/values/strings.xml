@@ -16,9 +16,10 @@
     <string name="block_log_total_label">Total bloqueado</string>
     <string name="block_log_last_7_days_title">Últimos 7 dias</string>
     <string name="block_log_none_last_7_days">Nenhum bloqueio nos últimos 7 dias</string>
-    <plurals name="block_log_saved_records">
-        <item quantity="one">%d registro guardado</item>
-        <item quantity="other">%d registros guardados</item>
+    <string name="block_log_only_last_7_days">Só os últimos 7 dias aparecem aqui.</string>
+    <plurals name="block_log_records">
+        <item quantity="one">%d registro</item>
+        <item quantity="other">%d registros</item>
     </plurals>
     <string name="block_log_empty">Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_empty_paused">O bloqueio está pausado.</string>

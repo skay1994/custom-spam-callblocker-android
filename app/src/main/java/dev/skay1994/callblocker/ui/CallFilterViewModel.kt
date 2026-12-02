@@ -103,6 +103,7 @@ class CallFilterViewModel(
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
     private val nowRefresh = MutableStateFlow(0L)
+    private var logEpoch = 0L
     private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
@@ -311,7 +312,9 @@ class CallFilterViewModel(
 
     fun onMessageAction(message: UiMessage) {
         when (message) {
-            is UiMessage.BlockRemoved -> restoreBlock(message.entry)
+            is UiMessage.BlockRemoved -> {
+                if (message.epoch == logEpoch) restoreBlock(message.entry)
+            }
             is UiMessage.AllowRuleRemoved -> {
                 coroutineScope.launch {
                     runCatching { repository.add(message.rule) }
@@ -357,6 +360,7 @@ class CallFilterViewModel(
                     message.value = UiMessage.BlockRemoved(
                         textResId = R.string.snackbar_block_removed,
                         entry = entry,
+                        epoch = logEpoch,
                         id = lastMessageId,
                         actionLabelResId = R.string.action_undo,
                     )
@@ -442,6 +446,8 @@ class CallFilterViewModel(
         runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
+        // Invalida qualquer "Desfazer" de remoção pendente, mesmo já consumido pela UI.
+        logEpoch += 1
         coroutineScope.launch {
             runCatching { blockLog.clear() }
                 .onSuccess { message.value = null }

@@ -52,8 +52,11 @@ private fun Preferences.decodeEntries(): List<BlockLogEntry> =
 
 /** Mantém o invariante total >= quantidade de entradas guardadas. */
 private fun MutablePreferences.migrateTotal(current: List<BlockLogEntry>): Long {
-    val total = maxOf(this[BlockLogKeys.TOTAL_BLOCKED] ?: 0L, current.size.toLong())
-    this[BlockLogKeys.TOTAL_BLOCKED] = total
+    val stored = this[BlockLogKeys.TOTAL_BLOCKED] ?: 0L
+    val total = maxOf(stored, current.size.toLong())
+    if (stored < total) {
+        this[BlockLogKeys.TOTAL_BLOCKED] = total
+    }
     return total
 }
 
@@ -82,12 +85,14 @@ class DataStoreBlockLog(context: Context) : BlockLog {
     override suspend fun remove(entry: BlockLogEntry) {
         dataStore.edit { preferences ->
             val current = preferences.decodeEntries()
+            // Migra o total legado mesmo quando a entrada não é encontrada; o helper só grava
+            // quando o valor realmente muda.
+            preferences.migrateTotal(current)
             val index = current.indexOfFirst { stored ->
                 if (entry.id.isNotEmpty()) stored.id == entry.id else stored.matchesRecord(entry)
             }
             if (index < 0) return@edit
 
-            preferences.migrateTotal(current)
             preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(
                 current.filterIndexed { position, _ -> position != index },
             )

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -96,6 +97,19 @@ class DataStoreBlockLogTest {
 
         assertEquals(3L, log.snapshot().totalBlocked)
         assertEquals(3, log.snapshot().entries.size)
+    }
+
+    @Test
+    fun `removing an unknown entry keeps the state consistent`() = runBlocking {
+        val log = DataStoreBlockLog(context)
+        log.clear()
+        log.record(entry("b1", blockedAt = 1L))
+
+        log.remove(entry("missing", blockedAt = 2L))
+
+        val state = log.snapshot()
+        assertEquals(1, state.entries.size)
+        assertTrue(state.totalBlocked >= state.entries.size)
     }
 
     @Test

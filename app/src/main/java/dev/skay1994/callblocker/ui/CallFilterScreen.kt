@@ -352,7 +352,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     innerPadding = innerPadding,
                     confirmClear = confirmClearBlocks,
                     onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
-                    onClear = viewModel::clearBlockLog,
+                    onClear = {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        viewModel.clearBlockLog()
+                    },
                     onAllowNumber = viewModel::onAllowNumberFromLog,
                     onBlockNumber = viewModel::onBlockNumberFromLog,
                     onRemoveBlock = viewModel::onBlockLogEntryRemove,
@@ -605,15 +608,67 @@ private fun BlockLogScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (totalBlocked > 0) {
+                item(key = "block-log-section") {
+                    val countLabel = pluralStringResource(
+                        R.plurals.block_log_records,
+                        blocks.size,
+                        blocks.size,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 40.dp)
+                            .semantics(mergeDescendants = true) { },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.block_log_last_7_days_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = blocks.size.toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics {
+                                contentDescription = countLabel
+                            },
+                        )
+                    }
+                }
+            }
+
             if (latest.isEmpty()) {
                 if (totalBlocked > 0) {
                     item(key = "block-log-empty-7d") {
-                        ListItem(
-                            colors = flatListItemColors(),
-                            headlineContent = {
-                                Text(stringResource(R.string.block_log_none_last_7_days))
-                            },
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.block_log_none_last_7_days),
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(R.string.block_log_only_last_7_days),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
                 } else {
                     item(key = "block-log-empty") {
@@ -651,35 +706,6 @@ private fun BlockLogScreen(
                     }
                 }
             } else {
-                item(key = "block-log-section") {
-                    val countLabel = pluralStringResource(
-                        R.plurals.block_log_saved_records,
-                        blocks.size,
-                        blocks.size,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 40.dp)
-                            .semantics(mergeDescendants = true) { },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.block_log_last_7_days_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = blocks.size.toString(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics {
-                                contentDescription = countLabel
-                            },
-                        )
-                    }
-                }
                 latest.forEachIndexed { index, item ->
                     val entry = item.entry
                     val key = blockLogKey(entry, index)
@@ -1735,7 +1761,7 @@ private fun RuleSheet(
                 TextButton(
                     onClick = { confirmDelete = true },
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.destructiveColors.color,
                     ),
                 ) {
                     Text(stringResource(R.string.action_delete))
