@@ -107,6 +107,23 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the block log with only old records`() {
+        val day = 24L * 60 * 60 * 1000
+        val old = demoBlocks().first().copy(blockedAt = REFERENCE_NOW - 8 * day)
+        val viewModel = viewModel(
+            rules = blockRules(),
+            blocks = listOf(old),
+            totalBlocked = 12,
+        )
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        capture("04-bloqueios-antigos", dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
     fun `captures the block log menu`() = captureBlockLogMenu(dark = false)
 
     @Test

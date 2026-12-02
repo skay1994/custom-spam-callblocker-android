@@ -6,10 +6,25 @@ val stableKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
 val stableKeyAlias = System.getenv("KEY_ALIAS")
 val stableKeyPassword = System.getenv("KEY_PASSWORD")
 val stableKeystoreFile = stableKeystorePath?.let { path -> file(path) }
+val signingValues = listOf(
+    stableKeystorePath,
+    stableKeystorePassword,
+    stableKeyAlias,
+    stableKeyPassword,
+)
+val signingTouched = signingValues.any { value -> !value.isNullOrBlank() }
 val hasStableSigning = stableKeystoreFile?.exists() == true &&
     !stableKeystorePassword.isNullOrBlank() &&
     !stableKeyAlias.isNullOrBlank() &&
     !stableKeyPassword.isNullOrBlank()
+
+check(!signingTouched || hasStableSigning) {
+    "Assinatura estável incompleta: defina KEYSTORE_PATH, KEYSTORE_PASSWORD, KEY_ALIAS, " +
+        "KEY_PASSWORD e o arquivo do keystore, ou nenhuma delas."
+}
+if (System.getenv("CI") != null && !hasStableSigning) {
+    error("No CI a release precisa do keystore estável (secrets ANDROID_KEYSTORE_*).")
+}
 
 // Versão do app: o CI passa a tag via -P; sem ela, valem estes defaults do build local.
 val appVersionName = providers.gradleProperty("appVersionName").getOrElse("0.1.2")

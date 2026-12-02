@@ -430,6 +430,10 @@ class CallFilterViewModelTest {
         viewModel.onSelectScreen(Screen.BLOCKS)
 
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+
+        now = TEST_NOW
+        viewModel.onScreenResumed()
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
     }
 
     @Test
@@ -461,8 +465,8 @@ class CallFilterViewModelTest {
             context.getString(R.string.block_log_none_last_7_days),
         )
         assertEquals(
-            "3 registros nos últimos 7 dias",
-            context.resources.getQuantityString(R.plurals.block_log_last_7_days, 3, 3),
+            "3 registros guardados",
+            context.resources.getQuantityString(R.plurals.block_log_saved_records, 3, 3),
         )
     }
 
@@ -1660,6 +1664,20 @@ class CallFilterViewModelTest {
 
         viewModel.onDismissExportSheet()
         assertFalse(viewModel.uiState.value.exportSheetVisible)
+    }
+
+    @Test
+    fun `clearing the log drops the pending undo message`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        assertNotNull(viewModel.uiState.value.message)
+
+        viewModel.clearBlockLog()
+
+        assertNull(viewModel.uiState.value.message)
     }
 
     @Test

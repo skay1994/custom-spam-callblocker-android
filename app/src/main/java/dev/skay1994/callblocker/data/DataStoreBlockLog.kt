@@ -82,12 +82,12 @@ class DataStoreBlockLog(context: Context) : BlockLog {
     override suspend fun remove(entry: BlockLogEntry) {
         dataStore.edit { preferences ->
             val current = preferences.decodeEntries()
-            preferences.migrateTotal(current)
             val index = current.indexOfFirst { stored ->
                 if (entry.id.isNotEmpty()) stored.id == entry.id else stored.matchesRecord(entry)
             }
             if (index < 0) return@edit
 
+            preferences.migrateTotal(current)
             preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(
                 current.filterIndexed { position, _ -> position != index },
             )

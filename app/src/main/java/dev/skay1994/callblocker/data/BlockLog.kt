@@ -14,6 +14,10 @@ data class BlockLogEntry(
     val id: String = "",
 )
 
+/**
+ * [totalBlocked] é o acumulado desde a última limpeza: nunca menor que [entries] size,
+ * zerado por clear() e não entra no JSON exportado.
+ */
 data class BlockLogState(
     val entries: List<BlockLogEntry> = emptyList(),
     val totalBlocked: Long = 0,

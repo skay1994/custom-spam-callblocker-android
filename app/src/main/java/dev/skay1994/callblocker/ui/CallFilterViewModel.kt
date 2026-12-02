@@ -403,6 +403,12 @@ class CallFilterViewModel(
         this.screen.value = screen
     }
 
+    fun onScreenResumed() {
+        if (screen.value == Screen.BLOCKS) {
+            nowRefresh.value += 1
+        }
+    }
+
     fun onNotifyBlockedCallsChange(enabled: Boolean) {
         coroutineScope.launch {
             runCatching { settingsRepository.setNotifyBlockedCalls(enabled) }
@@ -437,7 +443,9 @@ class CallFilterViewModel(
 
     fun clearBlockLog() {
         coroutineScope.launch {
-            runCatching { blockLog.clear() }.onFailure { postText(R.string.snackbar_save_failed) }
+            runCatching { blockLog.clear() }
+                .onSuccess { message.value = null }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 
