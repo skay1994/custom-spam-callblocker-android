@@ -325,6 +325,9 @@ class CallFilterViewModel(
         when (message) {
             is UiMessage.BlockRemoved -> {
                 if (!isBlockLogClearing && message.epoch == logEpoch) {
+                    // Desfazer consumido: ele não está mais visível e não pode suprimir o aviso
+                    // de falha de uma limpeza (apenas no ramo aceito, não no recusado).
+                    if (lastBlockRemoved?.id == message.id) lastBlockRemoved = null
                     restoreBlock(message.entry)
                 }
             }
@@ -681,6 +684,14 @@ class CallFilterViewModel(
         message.value = null
     }
 
+    /**
+     * O snackbar saiu da tela sem ação (toque fora, gesto ou tempo): o Desfazer não está mais
+     * visível, então deixa de suprimir o aviso de falha de uma limpeza.
+     */
+    fun onMessageDismissed(id: Long) {
+        if (lastBlockRemoved?.id == id) lastBlockRemoved = null
+    }
+
     private suspend fun buildEnvelope(kind: BackupKind): BackupEnvelope {
         // Antes da primeira coleta valem os valores iniciais vazios: espera o estado real.
         val rules = repository.state.first()
@@ -851,6 +862,8 @@ class CallFilterViewModel(
         actionPayload: String,
     ) {
         lastMessageId += 1
+        // A mensagem nova substitui o snackbar na tela: o Desfazer deixa de estar visível.
+        lastBlockRemoved = null
         message.value = UiMessage.Text(
             textResId = resId,
             id = lastMessageId,
@@ -861,11 +874,13 @@ class CallFilterViewModel(
 
     private fun postText(@StringRes resId: Int, vararg args: Any) {
         lastMessageId += 1
+        lastBlockRemoved = null
         message.value = UiMessage.Text(resId, args.toList(), lastMessageId)
     }
 
     private fun postQuantity(@PluralsRes resId: Int, quantity: Int, vararg args: Any) {
         lastMessageId += 1
+        lastBlockRemoved = null
         message.value = UiMessage.Quantity(resId, quantity, args.toList(), lastMessageId)
     }
 

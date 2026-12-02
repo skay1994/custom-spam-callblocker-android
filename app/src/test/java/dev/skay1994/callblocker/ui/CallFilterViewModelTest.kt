@@ -1773,6 +1773,43 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `failed clear after the undo was used posts the error`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageAction(removed)
+        assertEquals(listOf(entry), blockLog.current)
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+
+        // O Desfazer já foi consumido: não há como restaurar nada, então o erro precisa aparecer.
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
+    }
+
+    @Test
+    fun `a dismissed undo no longer suppresses the clear error`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+        viewModel.onMessageDismissed(removed.id)
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
+    }
+
+    @Test
     fun `importing a log invalidates the previous undo`() {
         val entry = blockEntry("b1")
         val blockLog = FakeBlockLog(listOf(entry))

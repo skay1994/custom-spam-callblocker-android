@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -120,6 +121,25 @@ class ScreenshotTest {
         composeRule.waitForIdle()
 
         capture("04-bloqueios-antigos", dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `dismisses the pending undo after a successful clear`() {
+        val entry = demoBlocks().first()
+        val viewModel = viewModel(rules = blockRules(), blocks = listOf(entry), totalBlocked = 128)
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        viewModel.onBlockLogEntryRemove(entry)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+        // O sinal de limpeza é consumido uma vez e dispensa o snackbar que ficou na tela.
+        viewModel.clearBlockLog()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
     }
 
     @Test

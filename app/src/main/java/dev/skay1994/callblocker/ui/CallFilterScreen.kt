@@ -252,6 +252,9 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.onMessageAction(current)
+            } else {
+                // Dispensada ou expirada: o Desfazer não pode mais suprimir avisos.
+                viewModel.onMessageDismissed(current.id)
             }
         }
     }
