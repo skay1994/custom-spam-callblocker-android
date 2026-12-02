@@ -1,15 +1,19 @@
 package dev.skay1994.callblocker.domain
 
 /**
- * Um número do registro pode ser "permitido" quando é brasileiro e alguma regra ALLOW
- * habilitada o cobre (inclusive com curinga).
+ * Regra ALLOW habilitada que cobre o número (inclusive com curinga), ou null. É a mesma
+ * regra que acende o chip "Permitido" e que o "Bloquear número" pode remover.
  */
-fun isNumberAllowed(number: String, rules: List<FilterRule>): Boolean {
-    if (!isAllowableNumber(number)) return false
+fun allowRuleCovering(number: String, rules: List<FilterRule>): FilterRule? {
+    if (!isAllowableNumber(number)) return null
 
-    return rules.any { rule ->
+    return rules.firstOrNull { rule ->
         rule.enabled &&
             rule.action == FilterAction.ALLOW &&
             PatternCache.of(rule.pattern)?.matches(number) == true
     }
 }
+
+/** Um número do registro pode ser "permitido" quando é brasileiro e alguma regra ALLOW o cobre. */
+fun isNumberAllowed(number: String, rules: List<FilterRule>): Boolean =
+    allowRuleCovering(number, rules) != null

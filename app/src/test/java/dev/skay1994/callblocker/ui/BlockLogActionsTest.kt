@@ -47,14 +47,20 @@ class BlockLogActionsTest {
     }
 
     @Test
-    fun `allow label keeps the verb for every state`() {
-        AllowActionState.entries.forEach { state ->
-            assertEquals(R.string.action_allow_number, allowActionLabel(state))
-        }
+    fun `allow label follows the state`() {
+        assertEquals(R.string.action_allow_number, allowActionLabel(AllowActionState.ALLOW))
         assertEquals(
-            "Permitir número",
-            ApplicationProvider.getApplicationContext<Context>().getString(R.string.action_allow_number),
+            R.string.action_block_number,
+            allowActionLabel(AllowActionState.ALREADY_ALLOWED),
         )
+        assertEquals(
+            R.string.action_allow_number,
+            allowActionLabel(AllowActionState.UNAVAILABLE),
+        )
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("Permitir número", context.getString(R.string.action_allow_number))
+        assertEquals("Bloquear número", context.getString(R.string.action_block_number))
     }
 
     @Test

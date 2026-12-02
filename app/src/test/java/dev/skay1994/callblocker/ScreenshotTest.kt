@@ -105,18 +105,11 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
-    fun `captures the block log menu`() {
-        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
-        setContent(viewModel)
-        viewModel.onSelectScreen(Screen.BLOCKS)
-        composeRule.waitForIdle()
+    fun `captures the block log menu`() = captureBlockLogMenu(dark = false)
 
-        composeRule.onNodeWithText("+55 11 97777-6666", useUnmergedTree = true).performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Ligar").assertExists()
-
-        capture("04-bloqueios-menu", dark = false)
-    }
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the block log menu in dark mode`() = captureBlockLogMenu(dark = true)
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
@@ -177,6 +170,20 @@ class ScreenshotTest {
         composeRule.waitForIdle()
 
         capture("04-bloqueios", dark)
+    }
+
+    private fun captureBlockLogMenu(dark: Boolean) {
+        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("+55 11 97777-6666", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Bloquear número").assertExists()
+        composeRule.onNodeWithText("Ligar").assertExists()
+
+        capture("04-bloqueios-menu", dark)
     }
 
     private fun captureSettings(dark: Boolean) {

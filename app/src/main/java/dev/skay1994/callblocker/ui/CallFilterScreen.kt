@@ -342,6 +342,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
                     onClear = viewModel::clearBlockLog,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
+                    onBlockNumber = viewModel::onBlockNumberFromLog,
                     onRemoveBlock = viewModel::onBlockLogEntryRemove,
                     onDialFailed = viewModel::onDialFailed,
                 )
@@ -545,6 +546,7 @@ private fun BlockLogScreen(
     onConfirmClearChange: (Boolean) -> Unit,
     onClear: () -> Unit,
     onAllowNumber: (BlockLogEntry) -> Unit,
+    onBlockNumber: (BlockLogEntry) -> Unit,
     onRemoveBlock: (BlockLogEntry) -> Unit,
     onDialFailed: () -> Unit,
 ) {
@@ -609,6 +611,7 @@ private fun BlockLogScreen(
                             expandedEntryKey = if (expanded) key else null
                         },
                         onAllow = { onAllowNumber(entry) },
+                        onBlock = { onBlockNumber(entry) },
                         onRemove = { onRemoveBlock(entry) },
                         onDialFailed = onDialFailed,
                     )
@@ -661,6 +664,7 @@ private fun BlockLogRow(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onAllow: () -> Unit,
+    onBlock: () -> Unit,
     onRemove: () -> Unit,
     onDialFailed: () -> Unit,
 ) {
@@ -731,11 +735,15 @@ private fun BlockLogRow(
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(allowActionLabel(actions.allow))) },
-                        enabled = actions.allow == AllowActionState.ALLOW,
+                        enabled = actions.allow != AllowActionState.UNAVAILABLE,
                         colors = menuItemColors,
                         onClick = {
                             onExpandedChange(false)
-                            onAllow()
+                            if (actions.allow == AllowActionState.ALREADY_ALLOWED) {
+                                onBlock()
+                            } else {
+                                onAllow()
+                            }
                         },
                     )
                     DropdownMenuItem(
@@ -751,7 +759,12 @@ private fun BlockLogRow(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.block_log_remove)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.block_log_remove),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
                         onClick = {
                             onExpandedChange(false)
                             onRemove()

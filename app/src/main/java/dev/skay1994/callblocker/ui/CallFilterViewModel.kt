@@ -39,6 +39,7 @@ import dev.skay1994.callblocker.domain.RuleInputSanitizer
 import dev.skay1994.callblocker.domain.RuleKey
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.RulePatternCodec
+import dev.skay1994.callblocker.domain.allowRuleCovering
 import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
@@ -285,6 +286,13 @@ class CallFilterViewModel(
     fun onMessageAction(message: UiMessage) {
         when (message) {
             is UiMessage.BlockRemoved -> restoreBlock(message.entry)
+            is UiMessage.AllowRuleRemoved -> {
+                coroutineScope.launch {
+                    runCatching { repository.add(message.rule) }
+                        .onSuccess { postText(R.string.snackbar_number_allowed) }
+                        .onFailure { postText(R.string.snackbar_save_failed) }
+                }
+            }
             is UiMessage.Text -> {
                 val ruleId = message.actionPayload ?: return
                 coroutineScope.launch {
@@ -294,6 +302,24 @@ class CallFilterViewModel(
                 }
             }
             else -> Unit
+        }
+    }
+
+    fun onBlockNumberFromLog(entry: BlockLogEntry) {
+        val rule = allowRuleCovering(entry.number, ruleState.value.rules) ?: return
+
+        coroutineScope.launch {
+            runCatching { repository.remove(rule.id) }
+                .onSuccess {
+                    lastMessageId += 1
+                    message.value = UiMessage.AllowRuleRemoved(
+                        textResId = R.string.snackbar_number_blocked_again,
+                        rule = rule,
+                        id = lastMessageId,
+                        actionLabelResId = R.string.action_undo,
+                    )
+                }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 

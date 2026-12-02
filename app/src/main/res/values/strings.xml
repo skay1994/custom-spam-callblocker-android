@@ -90,6 +90,7 @@
     <string name="action_delete">Excluir</string>
     <string name="action_undo">Desfazer</string>
     <string name="action_allow_number">Permitir número</string>
+    <string name="action_block_number">Bloquear número</string>
     <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
@@ -168,6 +169,7 @@
     <string name="snackbar_duplicate_rule">Esse filtro já existe</string>
     <string name="snackbar_rule_updated">Filtro atualizado</string>
     <string name="snackbar_number_allowed">Número liberado</string>
+    <string name="snackbar_number_blocked_again">Número bloqueado de novo</string>
     <string name="snackbar_notification_permission_denied">Notificação desativada: o Android não deu permissão.</string>
     <string name="snackbar_allow_undone">Filtro de permissão removido</string>
     <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>

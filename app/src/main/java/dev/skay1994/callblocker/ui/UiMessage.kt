@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.domain.FilterRule
 
 sealed interface UiMessage {
 
@@ -40,6 +41,15 @@ sealed interface UiMessage {
     data class BlockRemoved(
         @StringRes val textResId: Int,
         val entry: BlockLogEntry,
+        override val id: Long = 0L,
+        @StringRes override val actionLabelResId: Int? = null,
+    ) : UiMessage {
+        override fun resolve(context: Context): String = context.getString(textResId)
+    }
+
+    data class AllowRuleRemoved(
+        @StringRes val textResId: Int,
+        val rule: FilterRule,
         override val id: Long = 0L,
         @StringRes override val actionLabelResId: Int? = null,
     ) : UiMessage {

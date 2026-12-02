@@ -336,6 +336,38 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `blocking an allowed number removes only its allow rule and undo restores it`() {
+        val allow = FilterRule(
+            id = "allow-target",
+            pattern = "5531983334444",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = "Permitido pelo registro",
+        )
+        val otherAllow = FilterRule(
+            id = "allow-other",
+            pattern = "5511*",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.DDD,
+        )
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(allow, otherAllow), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onBlockNumberFromLog(blockEntry())
+
+        assertEquals("allow-target", repository.removedId)
+        val message = viewModel.uiState.value.message as UiMessage.AllowRuleRemoved
+        assertEquals(R.string.snackbar_number_blocked_again, message.textResId)
+        assertEquals(allow, message.rule)
+
+        viewModel.onMessageAction(message)
+
+        assertEquals(listOf(allow), repository.addedRules)
+    }
+
+    @Test
     fun `removing one block keeps the others and undo restores it`() {
         val first = blockEntry("block-1")
         val second = blockEntry("block-2").copy(blockedAt = 1_700_000_001_000)
