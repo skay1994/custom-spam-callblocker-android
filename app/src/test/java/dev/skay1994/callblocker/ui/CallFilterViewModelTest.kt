@@ -1,7 +1,9 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import dev.skay1994.callblocker.R
 import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BackupCodec
@@ -195,18 +197,27 @@ class CallFilterViewModelTest {
         }
     }
 
-    private class FakeBlockLog(initial: List<BlockLogEntry> = emptyList()) : BlockLog {
+    private class FakeBlockLog(
+        initial: List<BlockLogEntry> = emptyList(),
+        initialTotal: Long = initial.size.toLong(),
+    ) : BlockLog {
 
         private val flow = MutableStateFlow(initial)
+        private val totalFlow = MutableStateFlow(initialTotal)
 
         override val entries: Flow<List<BlockLogEntry>> = flow
+        override val totalBlocked: Flow<Long> = totalFlow
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
+        var total: Long = initialTotal
+            private set
         val current: List<BlockLogEntry> get() = flow.value
 
         override suspend fun record(entry: BlockLogEntry) {
             flow.value = flow.value + entry
+            total += 1
+            totalFlow.value = total
         }
 
         override suspend fun replace(entries: List<BlockLogEntry>) {
@@ -238,6 +249,8 @@ class CallFilterViewModelTest {
         override suspend fun clear() {
             cleared = true
             flow.value = emptyList()
+            total = 0
+            totalFlow.value = 0
         }
     }
 
@@ -259,6 +272,7 @@ class CallFilterViewModelTest {
         dynamicColorAvailable = dynamicColorAvailable,
         permitDescription = "Permitido pelo registro",
         notInContactsDescription = NOT_IN_CONTACTS_DESCRIPTION,
+        nowProvider = { TEST_NOW },
         scope = CoroutineScope(Dispatchers.Unconfined),
         backgroundDispatcher = Dispatchers.Unconfined,
     )
@@ -266,6 +280,7 @@ class CallFilterViewModelTest {
     private companion object {
         const val DEFAULT_DESCRIPTION = "Telemarketing (prefixo 0303)"
         const val NOT_IN_CONTACTS_DESCRIPTION = "Fora da agenda"
+        const val TEST_NOW = 1_700_000_000_000L
     }
 
     private fun telemarketingRule() = FilterRule(
@@ -340,7 +355,13 @@ class CallFilterViewModelTest {
     @Test
     fun `recent blocks are exposed and can be cleared`() {
         val blockLog = FakeBlockLog(
-            listOf(BlockLogEntry(number = "5511983334444", pattern = "553198333*", blockedAt = 1L)),
+            listOf(
+                BlockLogEntry(
+                    number = "5511983334444",
+                    pattern = "553198333*",
+                    blockedAt = TEST_NOW - 1L,
+                ),
+            ),
         )
         val viewModel = viewModel(blockLog = blockLog)
 
@@ -350,6 +371,39 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+        assertEquals(0L, viewModel.uiState.value.totalBlocked)
+    }
+
+    @Test
+    fun `total and the seven day list are exposed`() {
+        val day = 24L * 60L * 60L * 1000L
+        val blockLog = FakeBlockLog(
+            listOf(
+                blockEntry("recent").copy(blockedAt = TEST_NOW - 1_000L),
+                blockEntry("old").copy(blockedAt = TEST_NOW - 8 * day),
+            ),
+            initialTotal = 42,
+        )
+        val viewModel = viewModel(blockLog = blockLog)
+
+        assertEquals(42L, viewModel.uiState.value.totalBlocked)
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
+        assertEquals("recent", viewModel.uiState.value.recentBlocks.single().entry.id)
+    }
+
+    @Test
+    fun `block log labels are the expected ones`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        assertEquals("Total bloqueado", context.getString(R.string.block_log_total_label))
+        assertEquals(
+            "Nenhum bloqueio nos últimos 7 dias",
+            context.getString(R.string.block_log_none_last_7_days),
+        )
+        assertEquals(
+            "3 nos últimos 7 dias",
+            context.resources.getQuantityString(R.plurals.block_log_last_7_days, 3, 3),
+        )
     }
 
     @Test

@@ -40,6 +40,7 @@ data class CallFilterUiState(
     val screeningRoleAvailable: Boolean = false,
     val screeningRoleHeld: Boolean = false,
     val recentBlocks: ImmutableList<BlockLogItem> = persistentListOf(),
+    val totalBlocked: Long = 0,
     val notifyBlockedCalls: Boolean = true,
     val useSystemColor: Boolean = true,
     val systemColorAvailable: Boolean = true,

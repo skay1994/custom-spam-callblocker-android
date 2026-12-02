@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 302 testes JVM |
+| Testes | JUnit 4 — 311 testes JVM |
 
 APK release (R8 + recursos encolhidos): ~3 MB; debug: ~31 MB. Permissões:
 
@@ -116,8 +116,9 @@ O menu lateral (hambúrguer na barra superior) alterna entre:
 - **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
   criar. Abaixo de "Filtros", uma linha lembra que Permitir vence Bloquear; no chip **Todos** as
   regras Permitir aparecem antes das Bloquear, sem mudar a decisão.
-- **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
-  a lixeira no topo remove todos com confirmação e o menu de cada registro permite liberar ou
+- **Bloqueios**: mostra o **total bloqueado** (vitalício) no topo e a lista dos últimos **7 dias**,
+  com o filtro que decidiu e o horário; o armazenamento guarda até 50 para exportação/contagem.
+  A lixeira no topo remove todos com confirmação e o menu de cada registro permite liberar ou
   bloquear o número de novo (com Desfazer), abrir o discador ou remover aquele registro (com
   Desfazer).
 - **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
@@ -215,7 +216,7 @@ export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleRelease      # APK otimizado (R8) em app/build/outputs/apk/release/
 ./gradlew assembleDebug        # APK debug, sem minificação
-./gradlew testDebugUnitTest    # 302 testes
+./gradlew testDebugUnitTest    # 311 testes
 ./gradlew lintDebug
 ```
 

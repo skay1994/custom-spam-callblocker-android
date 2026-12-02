@@ -18,6 +18,9 @@ interface BlockLog {
 
     val entries: Flow<List<BlockLogEntry>>
 
+    /** Total vitalício de bloqueios registrados neste aparelho. */
+    val totalBlocked: Flow<Long>
+
     suspend fun record(entry: BlockLogEntry)
 
     suspend fun replace(entries: List<BlockLogEntry>)
