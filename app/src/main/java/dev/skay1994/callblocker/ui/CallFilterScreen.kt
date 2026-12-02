@@ -239,13 +239,17 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
         viewModel.onMessageShown()
-        val displayedId = shownMessageId
+
+        // O id é gravado de forma síncrona, antes de lançar a corrotina: com duas mensagens
+        // seguidas, a segunda já enxerga a primeira registrada e a substitui em vez de as duas
+        // entrarem na fila do snackbar.
+        val previousShownId = shownMessageId
+        shownMessageId = current.id
+        if (previousShownId != -1L && previousShownId != current.id) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+
         snackbarScope.launch {
-            // Uma mensagem nova substitui a antiga em vez de entrar na fila.
-            if (displayedId != current.id) {
-                snackbarHostState.currentSnackbarData?.dismiss()
-            }
-            shownMessageId = current.id
             val result = snackbarHostState.showSnackbar(
                 message = current.resolve(context),
                 actionLabel = actionLabel,
