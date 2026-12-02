@@ -28,12 +28,11 @@ internal fun Flow<Preferences>.blockLogEntries(): Flow<List<BlockLogEntry>> =
             preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
         }
 
-private fun BlockLogEntry.sameRecordAs(other: BlockLogEntry): Boolean =
-    if (id.isNotEmpty() || other.id.isNotEmpty()) {
-        id == other.id
-    } else {
-        blockedAt == other.blockedAt && number == other.number && pattern == other.pattern
-    }
+private fun BlockLogEntry.matchesRecord(other: BlockLogEntry): Boolean =
+    blockedAt == other.blockedAt && number == other.number && pattern == other.pattern
+
+private fun BlockLogEntry.matchesIdentity(other: BlockLogEntry): Boolean =
+    if (id.isNotEmpty()) id == other.id else matchesRecord(other)
 
 class DataStoreBlockLog(context: Context) : BlockLog {
 
@@ -57,9 +56,26 @@ class DataStoreBlockLog(context: Context) : BlockLog {
     override suspend fun remove(entry: BlockLogEntry) {
         dataStore.edit { preferences ->
             val current = preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
+            val index = current.indexOfFirst { stored ->
+                if (entry.id.isNotEmpty()) stored.id == entry.id else stored.matchesRecord(entry)
+            }
+            if (index < 0) return@edit
+
             preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(
-                current.filterNot { stored -> stored.sameRecordAs(entry) },
+                current.filterIndexed { position, _ -> position != index },
             )
+        }
+    }
+
+    override suspend fun insertIfMissing(entry: BlockLogEntry) {
+        dataStore.edit { preferences ->
+            val current = preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
+            if (current.any { stored -> stored.matchesIdentity(entry) }) return@edit
+
+            val next = (current + entry)
+                .sortedBy { block -> block.blockedAt }
+                .takeLast(BlockLogCodec.MAX_ENTRIES)
+            preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(next)
         }
     }
 

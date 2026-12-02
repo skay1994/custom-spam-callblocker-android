@@ -2,8 +2,10 @@ package dev.skay1994.callblocker.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.text.format.DateUtils
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -57,10 +59,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@Stable
 class CallFilterViewModel(
     private val repository: RuleRepository,
     private val documents: DocumentIO,
@@ -126,7 +132,7 @@ class CallFilterViewModel(
         val notifyBlockedCalls: Boolean = true,
         val useSystemColor: Boolean = true,
         val accentColor: AccentColor = AccentColor.GRAY,
-        val blocks: List<BlockLogEntry> = emptyList(),
+        val blocks: ImmutableList<BlockLogItem> = persistentListOf(),
     )
 
     private data class Chrome(
@@ -171,7 +177,12 @@ class CallFilterViewModel(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
             accentColor = settings.accentColor,
-            blocks = blocks,
+            blocks = blocks.map { entry ->
+                BlockLogItem(
+                    entry = entry,
+                    relativeTime = DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                )
+            }.toImmutableList(),
         )
     }
 
@@ -202,7 +213,7 @@ class CallFilterViewModel(
             currentScreen = current.frame.screen,
             settingsLoaded = current.frame.settingsLoaded,
             protectionEnabled = state.protectionEnabled,
-            rules = state.rules,
+            rules = state.rules.toImmutableList(),
             sheetVisible = current.sheet.visible,
             editingId = current.sheet.editingId,
             draftKind = current.sheet.kind,
@@ -341,18 +352,9 @@ class CallFilterViewModel(
 
     private fun restoreBlock(entry: BlockLogEntry) {
         coroutineScope.launch {
-            runCatching {
-                val current = blockLog.entries.first()
-                blockLog.replace(
-                    (current + entry)
-                        .sortedBy { block -> block.blockedAt }
-                        .takeLast(BlockLogCodec.MAX_ENTRIES),
-                )
-            }.onSuccess {
-                postText(R.string.snackbar_block_restored)
-            }.onFailure {
-                postText(R.string.snackbar_save_failed)
-            }
+            runCatching { blockLog.insertIfMissing(entry) }
+                .onSuccess { postText(R.string.snackbar_block_restored) }
+                .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
 

@@ -44,9 +44,9 @@ Projeto escrito por agentes de IA no **OpenCode**, com revisão a cada etapa.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 287 testes JVM |
+| Testes | JUnit 4 — 302 testes JVM |
 
-APK debug: ~31 MB. Permissões:
+APK release (R8 + recursos encolhidos): ~3 MB; debug: ~31 MB. Permissões:
 
 | Permissão | Onde | Para quê |
 |---|---|---|
@@ -229,15 +229,18 @@ seção **Modelos** no modal de criação para recriá-los em um toque.
 ```bash
 export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
-./gradlew assembleDebug        # APK em app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest    # 287 testes
+./gradlew assembleRelease      # APK otimizado (R8) em app/build/outputs/apk/release/
+./gradlew assembleDebug        # APK debug, sem minificação
+./gradlew testDebugUnitTest    # 302 testes
 ./gradlew lintDebug
 ```
 
-Instalar no aparelho:
+A release fica assinada quando `KEYSTORE_PATH` e as senhas estão definidos (veja
+"Assinatura estável" abaixo); no CI os secrets fazem isso. O download em
+**Releases** é o APK release otimizado. Para instalar um build local assinado:
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 ### Versão do app
@@ -262,11 +265,12 @@ Exemplos: `0.1.2` → 102, `0.2.0` → 200, `1.0.0` → 10000.
 
 ### Assinatura estável (CI)
 
-Cada runner do GitHub gera um keystore de debug novo, então APKs de builds diferentes saem com
-assinaturas diferentes e o Android recusa a atualização ("signatures do not match"). O workflow
-assina com um keystore fixo quando os quatro secrets existem; sem eles, o build local continua
-usando o debug padrão. Debug e release usam a mesma chave e o mesmo `applicationId` (sem
-sufixo), então um instala por cima do outro.
+Cada runner do GitHub gera um keystore novo, então APKs de builds diferentes sairiam com
+assinaturas diferentes e o Android recusaria a atualização ("signatures do not match"). O workflow
+assina o **APK release** com um keystore fixo quando os quatro secrets existem e é esse APK que
+vai para o artefato e para a release. Sem os secrets, o build local continua usando o debug
+padrão. Debug e release usam a mesma chave e o mesmo `applicationId` (sem sufixo), então um
+instala por cima do outro.
 
 Gerar o keystore (guarde o `.jks` e as senhas fora do repositório):
 

@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -111,6 +110,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -139,6 +139,7 @@ import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.screening.BlockNotifier
 import dev.skay1994.callblocker.ui.theme.roles
 import dev.skay1994.callblocker.ui.theme.successColors
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 
 private const val CONTENT_BOTTOM_PADDING = 96
@@ -253,28 +254,20 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         viewModel.onSelectScreen(Screen.HOME)
     }
 
+    val onSelectScreen: (Screen) -> Unit = remember(viewModel, drawerState, snackbarScope) {
+        { target ->
+            viewModel.onSelectScreen(target)
+            snackbarScope.launch { drawerState.close() }
+        }
+    }
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(16.dp),
-                )
-                Screen.entries.forEach { screen ->
-                    NavigationDrawerItem(
-                        label = { Text(stringResource(screenTitle(screen))) },
-                        icon = { Icon(imageVector = screenIcon(screen), contentDescription = null) },
-                        selected = uiState.currentScreen == screen,
-                        onClick = {
-                            viewModel.onSelectScreen(screen)
-                            snackbarScope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
-                    )
-                }
-            }
+            NavigationDrawerContent(
+                currentScreen = uiState.currentScreen,
+                onSelectScreen = onSelectScreen,
+            )
         },
     ) {
         Scaffold(
@@ -425,6 +418,29 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
 }
 
 @Composable
+private fun NavigationDrawerContent(
+    currentScreen: Screen,
+    onSelectScreen: (Screen) -> Unit,
+) {
+    ModalDrawerSheet {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(16.dp),
+        )
+        Screen.entries.forEach { screen ->
+            NavigationDrawerItem(
+                label = { Text(stringResource(screenTitle(screen))) },
+                icon = { Icon(imageVector = screenIcon(screen), contentDescription = null) },
+                selected = currentScreen == screen,
+                onClick = { onSelectScreen(screen) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+            )
+        }
+    }
+}
+
+@Composable
 private fun HomeScreen(
     uiState: CallFilterUiState,
     listState: LazyListState,
@@ -538,8 +554,8 @@ private fun HomeScreen(
 
 @Composable
 private fun BlockLogScreen(
-    blocks: List<BlockLogEntry>,
-    rules: List<FilterRule>,
+    blocks: ImmutableList<BlockLogItem>,
+    rules: ImmutableList<FilterRule>,
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
     confirmClear: Boolean,
@@ -600,11 +616,12 @@ private fun BlockLogScreen(
                 }
             }
         } else {
-            latest.forEachIndexed { index, entry ->
+            latest.forEachIndexed { index, item ->
+                val entry = item.entry
                 val key = blockLogKey(entry, index)
                 item(key = key) {
                     BlockLogRow(
-                        entry = entry,
+                        item = item,
                         alreadyAllowed = isNumberAllowed(entry.number, rules),
                         expanded = expandedEntryKey == key,
                         onExpandedChange = { expanded ->
@@ -659,7 +676,7 @@ private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
 
 @Composable
 private fun BlockLogRow(
-    entry: BlockLogEntry,
+    item: BlockLogItem,
     alreadyAllowed: Boolean,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
@@ -668,6 +685,7 @@ private fun BlockLogRow(
     onRemove: () -> Unit,
     onDialFailed: () -> Unit,
 ) {
+    val entry = item.entry
     val context = LocalContext.current
     val filterLabel = BlockFilterLabel.of(
         description = entry.description,
@@ -712,7 +730,7 @@ private fun BlockLogRow(
                 text = stringResource(
                     R.string.block_log_filter_and_time,
                     filterLabel,
-                    DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                    item.relativeTime,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
@@ -721,7 +739,10 @@ private fun BlockLogRow(
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { onExpandedChange(true) }) {
+                IconButton(
+                    onClick = { onExpandedChange(true) },
+                    modifier = Modifier.clearAndSetSemantics { },
+                ) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
                         contentDescription = null,
