@@ -53,6 +53,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -633,6 +635,13 @@ private fun BlockLogScreen(
                     }
                 }
             } else {
+                item(key = "block-log-section") {
+                    Text(
+                        text = stringResource(R.string.block_log_last_7_days_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 latest.forEachIndexed { index, item ->
                     val entry = item.entry
                     val key = blockLogKey(entry, index)
@@ -654,7 +663,11 @@ private fun BlockLogScreen(
                         item(key = "block-divider-$index") {
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant,
+                                color = if (isSystemInDarkTheme()) {
+                                    MaterialTheme.colorScheme.outline
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
                             )
                         }
                     }
@@ -689,35 +702,41 @@ private fun BlockLogScreen(
 
 @Composable
 private fun BlockLogTotal(totalBlocked: Long, recentCount: Int) {
-    ListItem(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        colors = flatListItemColors(),
-        headlineContent = {
-            Text(
-                text = totalBlocked.toString(),
-                style = MaterialTheme.typography.displaySmall,
-            )
-        },
-        supportingContent = {
-            Column {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = totalBlocked.toString(),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(R.string.block_log_total_label),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (recentCount > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.block_log_last_7_days,
-                            recentCount,
-                            recentCount,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
-        },
-    )
+            if (recentCount > 0) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.block_log_last_7_days,
+                        recentCount,
+                        recentCount,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
 
 private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
@@ -803,6 +822,9 @@ private fun BlockLogRow(
                     expanded = expanded,
                     onDismissRequest = { onExpandedChange(false) },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 3.dp,
+                    shape = MaterialTheme.shapes.extraSmall,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     DropdownMenuItem(

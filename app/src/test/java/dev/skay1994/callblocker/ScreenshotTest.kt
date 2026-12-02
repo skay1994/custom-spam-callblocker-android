@@ -270,13 +270,13 @@ class ScreenshotTest {
     )
 
     private fun demoBlocks(): List<BlockLogEntry> {
-        // Instante fixo para o PNG não mudar de um dia para o outro.
-        val reference = Instant.parse("2026-12-01T18:00:00Z").toEpochMilli()
+        // Relativos ao now injetado: o texto mostra "há 3 dias/1 dia/2 horas".
+        val day = 24L * 60 * 60 * 1000
         return listOf(
             BlockLogEntry(
                 number = "14155550100",
                 pattern = "",
-                blockedAt = reference - 2 * 60 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - 3 * day,
                 description = "Chamadas de fora do Brasil",
                 kind = RuleKind.INTERNATIONAL,
                 id = "block-1",
@@ -284,7 +284,7 @@ class ScreenshotTest {
             BlockLogEntry(
                 number = "5511977776666",
                 pattern = "",
-                blockedAt = reference - 30 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - day,
                 description = "Fora da agenda",
                 kind = RuleKind.NOT_IN_CONTACTS,
                 id = "block-2",
@@ -292,7 +292,7 @@ class ScreenshotTest {
             BlockLogEntry(
                 number = "5511988887777",
                 pattern = "550303*",
-                blockedAt = reference - 2 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - 2 * 60 * 60 * 1000,
                 description = "Telemarketing (prefixo 0303)",
                 kind = RuleKind.PREFIX,
                 id = "block-3",

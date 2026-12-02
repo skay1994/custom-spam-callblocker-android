@@ -87,7 +87,7 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 
 | Bloqueios | Configurações |
 |:---:|:---:|
-| ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
+| ![Total bloqueado e registros dos últimos 7 dias](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
 
 No registro que já está coberto por um ALLOW, a linha mostra o chip "Permitido" e o menu oferece
 "Bloquear número" (remove o ALLOW, com Desfazer), além de "Ligar" e "Remover" (em vermelho):

@@ -180,14 +180,19 @@ class CallFilterViewModel(
         blockLog.entries,
         blockLog.totalBlocked,
     ) { settings, blocks, total ->
+        val now = nowProvider()
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
             accentColor = settings.accentColor,
-            blocks = recentEntries(blocks, nowProvider()).map { entry ->
+            blocks = recentEntries(blocks, now).map { entry ->
                 BlockLogItem(
                     entry = entry,
-                    relativeTime = DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                    relativeTime = DateUtils.getRelativeTimeSpanString(
+                        entry.blockedAt,
+                        now,
+                        DateUtils.MINUTE_IN_MILLIS,
+                    ).toString(),
                 )
             }.toImmutableList(),
             totalBlocked = total,
