@@ -235,10 +235,17 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val message = uiState.message
     val actionLabel = message?.actionLabelResId?.let { label -> stringResource(label) }
 
+    var shownMessageId by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
         viewModel.onMessageShown()
+        val displayedId = shownMessageId
         snackbarScope.launch {
+            // Uma mensagem nova substitui a antiga em vez de entrar na fila.
+            if (displayedId != current.id) {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+            shownMessageId = current.id
             val result = snackbarHostState.showSnackbar(
                 message = current.resolve(context),
                 actionLabel = actionLabel,

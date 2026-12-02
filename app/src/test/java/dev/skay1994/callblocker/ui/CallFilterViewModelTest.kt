@@ -1743,18 +1743,33 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `clear signal only advances on success`() {
-        val blockLog = FakeBlockLog()
+    fun `clear signal only advances after the suspended clear succeeds`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply { clearGate = gate }
         val viewModel = viewModel(blockLog = blockLog)
         val before = viewModel.uiState.value.clearSignal
 
-        blockLog.failure = IOException("disco cheio")
         viewModel.clearBlockLog()
         assertEquals(before, viewModel.uiState.value.clearSignal)
 
-        blockLog.failure = null
-        viewModel.clearBlockLog()
+        gate.complete(Unit)
         assertEquals(before + 1, viewModel.uiState.value.clearSignal)
+    }
+
+    @Test
+    fun `failed clear without an undo posts a save error`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply {
+            clearGate = gate
+            failure = IOException("disco cheio")
+        }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.clearBlockLog()
+        gate.complete(Unit)
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
     }
 
     @Test
