@@ -203,6 +203,7 @@ class CallFilterViewModelTest {
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
+        val current: List<BlockLogEntry> get() = flow.value
 
         override suspend fun record(entry: BlockLogEntry) {
             flow.value = flow.value + entry
@@ -211,6 +212,10 @@ class CallFilterViewModelTest {
         override suspend fun replace(entries: List<BlockLogEntry>) {
             replaced = entries
             flow.value = entries
+        }
+
+        override suspend fun remove(entry: BlockLogEntry) {
+            flow.value = flow.value.filterNot { existing -> existing == entry }
         }
 
         override suspend fun clear() {
@@ -328,6 +333,28 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `removing one block keeps the others and undo restores it`() {
+        val first = blockEntry("block-1")
+        val second = blockEntry("block-2").copy(blockedAt = 1_700_000_001_000)
+        val blockLog = FakeBlockLog(listOf(first, second))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(first)
+
+        assertEquals(listOf(second), blockLog.current)
+        val removedMessage = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        assertEquals(R.string.snackbar_block_removed, removedMessage.textResId)
+
+        viewModel.onMessageAction(removedMessage)
+
+        assertEquals(listOf(first, second), blockLog.current)
+        assertEquals(
+            R.string.snackbar_block_restored,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test

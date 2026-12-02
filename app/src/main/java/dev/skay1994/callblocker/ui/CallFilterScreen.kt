@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,6 +70,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -339,6 +342,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
                     onClear = viewModel::clearBlockLog,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
+                    onRemoveBlock = viewModel::onBlockLogEntryRemove,
                     onDialFailed = viewModel::onDialFailed,
                 )
                 Screen.SETTINGS -> SettingsScreen(
@@ -541,6 +545,7 @@ private fun BlockLogScreen(
     onConfirmClearChange: (Boolean) -> Unit,
     onClear: () -> Unit,
     onAllowNumber: (BlockLogEntry) -> Unit,
+    onRemoveBlock: (BlockLogEntry) -> Unit,
     onDialFailed: () -> Unit,
 ) {
     val latest = blocks.asReversed()
@@ -604,11 +609,17 @@ private fun BlockLogScreen(
                             expandedEntryKey = if (expanded) key else null
                         },
                         onAllow = { onAllowNumber(entry) },
+                        onRemove = { onRemoveBlock(entry) },
                         onDialFailed = onDialFailed,
                     )
                 }
                 if (index != latest.lastIndex) {
-                    item(key = "block-divider-$index") { HorizontalDivider() }
+                    item(key = "block-divider-$index") {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                    }
                 }
             }
         }
@@ -650,6 +661,7 @@ private fun BlockLogRow(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     onAllow: () -> Unit,
+    onRemove: () -> Unit,
     onDialFailed: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -662,6 +674,9 @@ private fun BlockLogRow(
         },
     )
     val actions = blockLogActions(entry.number, alreadyAllowed)
+    val menuItemColors = MenuDefaults.itemColors(
+        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+    )
 
     ListItem(
         modifier = Modifier.clickable(
@@ -671,12 +686,22 @@ private fun BlockLogRow(
         ),
         colors = flatListItemColors(),
         headlineContent = {
-            Text(
-                text = PhoneNumberFormatter.forDisplay(entry.number),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = PhoneNumberFormatter.forDisplay(entry.number),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (alreadyAllowed) {
+                    Spacer(Modifier.width(8.dp))
+                    AssistChip(
+                        onClick = {},
+                        label = { Text(stringResource(R.string.block_log_allowed_chip)) },
+                    )
+                }
+            }
         },
         supportingContent = {
             Text(
@@ -701,10 +726,13 @@ private fun BlockLogRow(
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { onExpandedChange(false) },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(allowActionLabel(actions.allow))) },
                         enabled = actions.allow == AllowActionState.ALLOW,
+                        colors = menuItemColors,
                         onClick = {
                             onExpandedChange(false)
                             onAllow()
@@ -713,12 +741,20 @@ private fun BlockLogRow(
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.block_log_call)) },
                         enabled = actions.canCall,
+                        colors = menuItemColors,
                         onClick = {
                             onExpandedChange(false)
                             dialIntent(entry.number)?.let { intent ->
                                 runCatching { context.startActivity(intent) }
                                     .onFailure { onDialFailed() }
                             }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.block_log_remove)) },
+                        onClick = {
+                            onExpandedChange(false)
+                            onRemove()
                         },
                     )
                 }

@@ -24,11 +24,16 @@ fun blockLogActions(number: String, alreadyAllowed: Boolean): BlockLogActions = 
     canCall = number.any { char -> char in '0'..'9' },
 )
 
+/**
+ * O item do menu é sempre um verbo; o estado (já permitido ou não permitível) aparece pela
+ * opacidade reduzida e pelo chip "Permitido" na linha.
+ */
 @StringRes
 fun allowActionLabel(state: AllowActionState): Int = when (state) {
-    AllowActionState.ALLOW -> R.string.action_allow_number
-    AllowActionState.ALREADY_ALLOWED -> R.string.action_already_allowed
-    AllowActionState.UNAVAILABLE -> R.string.action_not_allowable
+    AllowActionState.ALLOW,
+    AllowActionState.ALREADY_ALLOWED,
+    AllowActionState.UNAVAILABLE,
+    -> R.string.action_allow_number
 }
 
 /**

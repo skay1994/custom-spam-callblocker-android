@@ -283,12 +283,50 @@ class CallFilterViewModel(
     }
 
     fun onMessageAction(message: UiMessage) {
-        val ruleId = message.actionPayload ?: return
+        when (message) {
+            is UiMessage.BlockRemoved -> restoreBlock(message.entry)
+            is UiMessage.Text -> {
+                val ruleId = message.actionPayload ?: return
+                coroutineScope.launch {
+                    runCatching { repository.remove(ruleId) }
+                        .onSuccess { postText(R.string.snackbar_allow_undone) }
+                        .onFailure { postText(R.string.snackbar_save_failed) }
+                }
+            }
+            else -> Unit
+        }
+    }
 
+    fun onBlockLogEntryRemove(entry: BlockLogEntry) {
         coroutineScope.launch {
-            runCatching { repository.remove(ruleId) }
-                .onSuccess { postText(R.string.snackbar_allow_undone) }
+            runCatching { blockLog.remove(entry) }
+                .onSuccess {
+                    lastMessageId += 1
+                    message.value = UiMessage.BlockRemoved(
+                        textResId = R.string.snackbar_block_removed,
+                        entry = entry,
+                        id = lastMessageId,
+                        actionLabelResId = R.string.action_undo,
+                    )
+                }
                 .onFailure { postText(R.string.snackbar_save_failed) }
+        }
+    }
+
+    private fun restoreBlock(entry: BlockLogEntry) {
+        coroutineScope.launch {
+            runCatching {
+                val current = blockLog.entries.first()
+                blockLog.replace(
+                    (current + entry)
+                        .sortedBy { block -> block.blockedAt }
+                        .takeLast(BlockLogCodec.MAX_ENTRIES),
+                )
+            }.onSuccess {
+                postText(R.string.snackbar_block_restored)
+            }.onFailure {
+                postText(R.string.snackbar_save_failed)
+            }
         }
     }
 

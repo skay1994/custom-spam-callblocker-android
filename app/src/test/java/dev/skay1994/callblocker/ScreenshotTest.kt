@@ -111,8 +111,9 @@ class ScreenshotTest {
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("+55 11 97777-6666").performClick()
+        composeRule.onNodeWithText("+55 11 97777-6666", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Ligar").assertExists()
 
         capture("04-bloqueios-menu", dark = false)
     }
@@ -306,6 +307,7 @@ class ScreenshotTest {
 
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit
+        override suspend fun remove(entry: BlockLogEntry) = Unit
         override suspend fun clear() {
             flow.value = emptyList()
         }

@@ -1,7 +1,9 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import dev.skay1994.callblocker.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,15 +47,13 @@ class BlockLogActionsTest {
     }
 
     @Test
-    fun `allow label is exhaustive for the three states`() {
-        assertEquals(R.string.action_allow_number, allowActionLabel(AllowActionState.ALLOW))
+    fun `allow label keeps the verb for every state`() {
+        AllowActionState.entries.forEach { state ->
+            assertEquals(R.string.action_allow_number, allowActionLabel(state))
+        }
         assertEquals(
-            R.string.action_already_allowed,
-            allowActionLabel(AllowActionState.ALREADY_ALLOWED),
-        )
-        assertEquals(
-            R.string.action_not_allowable,
-            allowActionLabel(AllowActionState.UNAVAILABLE),
+            "Permitir número",
+            ApplicationProvider.getApplicationContext<Context>().getString(R.string.action_allow_number),
         )
     }
 

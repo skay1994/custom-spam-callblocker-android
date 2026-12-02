@@ -15,12 +15,14 @@
     <string name="block_log_empty_title">Nenhum bloqueio</string>
     <string name="block_log_empty">Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_empty_paused">O bloqueio está pausado.</string>
-    <string name="block_log_clear_title">Limpar bloqueios?</string>
+    <string name="block_log_clear_title">Remover todos?</string>
     <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
-    <string name="block_log_clear_confirm">Limpar</string>
-    <string name="block_log_clear_content_description">Limpar histórico</string>
+    <string name="block_log_clear_confirm">Remover todos</string>
+    <string name="block_log_clear_content_description">Remover todos</string>
     <string name="block_log_more_actions">Opções do registro</string>
     <string name="block_log_call">Ligar</string>
+    <string name="block_log_remove">Remover</string>
+    <string name="block_log_allowed_chip">Permitido</string>
     <string name="block_log_filter_and_time">%1$s · %2$s</string>
 
     <string name="settings_section_notifications">Notificações</string>
@@ -87,9 +89,7 @@
     <string name="action_cancel">Cancelar</string>
     <string name="action_delete">Excluir</string>
     <string name="action_undo">Desfazer</string>
-    <string name="action_allow_number">Permitir este número</string>
-    <string name="action_already_allowed">Número já permitido</string>
-    <string name="action_not_allowable">Número não permitível</string>
+    <string name="action_allow_number">Permitir número</string>
     <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
@@ -172,6 +172,8 @@
     <string name="snackbar_allow_undone">Filtro de permissão removido</string>
     <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>
     <string name="snackbar_dial_failed">Não foi possível abrir o discador neste aparelho.</string>
+    <string name="snackbar_block_removed">Bloqueio removido</string>
+    <string name="snackbar_block_restored">Bloqueio restaurado</string>
     <string name="snackbar_rule_deleted">Filtro excluído</string>
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>

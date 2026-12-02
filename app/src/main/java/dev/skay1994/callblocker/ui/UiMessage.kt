@@ -3,6 +3,7 @@ package dev.skay1994.callblocker.ui
 import android.content.Context
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import dev.skay1994.callblocker.data.BlockLogEntry
 
 sealed interface UiMessage {
 
@@ -34,5 +35,14 @@ sealed interface UiMessage {
     ) : UiMessage {
         override fun resolve(context: Context): String =
             context.resources.getQuantityString(textResId, quantity, *args.toTypedArray())
+    }
+
+    data class BlockRemoved(
+        @StringRes val textResId: Int,
+        val entry: BlockLogEntry,
+        override val id: Long = 0L,
+        @StringRes override val actionLabelResId: Int? = null,
+    ) : UiMessage {
+        override fun resolve(context: Context): String = context.getString(textResId)
     }
 }
