@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,7 +111,7 @@ class ScreenshotTest {
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
 
-        composeRule.onAllNodesWithContentDescription("Opções do registro")[1].performClick()
+        composeRule.onNodeWithText("+55 11 97777-6666").performClick()
         composeRule.waitForIdle()
 
         capture("04-bloqueios-menu", dark = false)

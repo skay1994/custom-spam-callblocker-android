@@ -204,6 +204,12 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         viewModel.refreshScreeningRole()
     }
 
+    LaunchedEffect(uiState.currentScreen) {
+        if (uiState.currentScreen != Screen.BLOCKS) {
+            confirmClearBlocks = false
+        }
+    }
+
     val message = uiState.message
     val actionLabel = message?.actionLabelResId?.let { label -> stringResource(label) }
 
@@ -329,6 +335,9 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     rules = uiState.rules,
                     protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
+                    confirmClear = confirmClearBlocks,
+                    onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
+                    onClear = viewModel::clearBlockLog,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
                     onDialFailed = viewModel::onDialFailed,
                 )
@@ -375,29 +384,6 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
             },
             dismissButton = {
                 TextButton(onClick = viewModel::cancelImport) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    if (confirmClearBlocks) {
-        AlertDialog(
-            onDismissRequest = { confirmClearBlocks = false },
-            title = { Text(stringResource(R.string.block_log_clear_title)) },
-            text = { Text(stringResource(R.string.block_log_clear_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmClearBlocks = false
-                        viewModel.clearBlockLog()
-                    },
-                ) {
-                    Text(stringResource(R.string.block_log_clear_confirm))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClearBlocks = false }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -551,10 +537,18 @@ private fun BlockLogScreen(
     rules: List<FilterRule>,
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
+    confirmClear: Boolean,
+    onConfirmClearChange: (Boolean) -> Unit,
+    onClear: () -> Unit,
     onAllowNumber: (BlockLogEntry) -> Unit,
     onDialFailed: () -> Unit,
 ) {
     val latest = blocks.asReversed()
+    var expandedEntryKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(blocks) {
+        expandedEntryKey = null
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -600,10 +594,15 @@ private fun BlockLogScreen(
             }
         } else {
             latest.forEachIndexed { index, entry ->
-                item(key = blockLogKey(entry, index)) {
+                val key = blockLogKey(entry, index)
+                item(key = key) {
                     BlockLogRow(
                         entry = entry,
                         alreadyAllowed = isNumberAllowed(entry.number, rules),
+                        expanded = expandedEntryKey == key,
+                        onExpandedChange = { expanded ->
+                            expandedEntryKey = if (expanded) key else null
+                        },
                         onAllow = { onAllowNumber(entry) },
                         onDialFailed = onDialFailed,
                     )
@@ -614,22 +613,46 @@ private fun BlockLogScreen(
             }
         }
     }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { onConfirmClearChange(false) },
+            title = { Text(stringResource(R.string.block_log_clear_title)) },
+            text = { Text(stringResource(R.string.block_log_clear_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onConfirmClearChange(false)
+                        onClear()
+                    },
+                ) {
+                    Text(stringResource(R.string.block_log_clear_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onConfirmClearChange(false) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 }
 
 private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
     entry.id.ifEmpty {
-        "block-" + entry.blockedAt + "-" + entry.number + "-" + entry.pattern + "-" + index
+        "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
     }
 
 @Composable
 private fun BlockLogRow(
     entry: BlockLogEntry,
     alreadyAllowed: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onAllow: () -> Unit,
     onDialFailed: () -> Unit,
 ) {
     val context = LocalContext.current
-    var menuExpanded by remember { mutableStateOf(false) }
     val filterLabel = BlockFilterLabel.of(
         description = entry.description,
         pattern = entry.pattern,
@@ -644,7 +667,7 @@ private fun BlockLogRow(
         modifier = Modifier.clickable(
             role = Role.Button,
             onClickLabel = stringResource(R.string.block_log_more_actions),
-            onClick = { menuExpanded = true },
+            onClick = { onExpandedChange(true) },
         ),
         colors = flatListItemColors(),
         headlineContent = {
@@ -669,21 +692,21 @@ private fun BlockLogRow(
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(onClick = { onExpandedChange(true) }) {
                     Icon(
                         imageVector = Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.block_log_more_actions),
+                        contentDescription = null,
                     )
                 }
                 DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
+                    expanded = expanded,
+                    onDismissRequest = { onExpandedChange(false) },
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(allowActionLabel(actions.allow))) },
                         enabled = actions.allow == AllowActionState.ALLOW,
                         onClick = {
-                            menuExpanded = false
+                            onExpandedChange(false)
                             onAllow()
                         },
                     )
@@ -691,7 +714,7 @@ private fun BlockLogRow(
                         text = { Text(stringResource(R.string.block_log_call)) },
                         enabled = actions.canCall,
                         onClick = {
-                            menuExpanded = false
+                            onExpandedChange(false)
                             dialIntent(entry.number)?.let { intent ->
                                 runCatching { context.startActivity(intent) }
                                     .onFailure { onDialFailed() }
