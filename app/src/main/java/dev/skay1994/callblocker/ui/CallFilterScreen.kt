@@ -42,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
@@ -565,17 +566,15 @@ private fun BlockLogScreen(
                 }
             }
         } else {
-            item(key = "block-log-header") {
-                ListItem(
-                    colors = flatListItemColors(),
-                    headlineContent = { Text(stringResource(R.string.block_log_title)) },
-                    supportingContent = { Text(stringResource(R.string.block_log_support)) },
-                    trailingContent = {
-                        TextButton(onClick = { confirmClear = true }) {
-                            Text(stringResource(R.string.block_log_clear))
-                        }
-                    },
-                )
+            item(key = "block-log-clear") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(onClick = { confirmClear = true }) {
+                        Text(stringResource(R.string.block_log_clear))
+                    }
+                }
             }
             itemsIndexed(
                 items = latest,
@@ -583,12 +582,17 @@ private fun BlockLogScreen(
                     entry.id.takeIf { id -> id.isNotEmpty() }
                         ?: "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
                 },
-            ) { _, entry ->
-                BlockLogRow(
-                    entry = entry,
-                    alreadyAllowed = isNumberAllowed(entry.number, rules),
-                    onAllow = { onAllowNumber(entry) },
-                )
+            ) { index, entry ->
+                Column {
+                    BlockLogRow(
+                        entry = entry,
+                        alreadyAllowed = isNumberAllowed(entry.number, rules),
+                        onAllow = { onAllowNumber(entry) },
+                    )
+                    if (index != latest.lastIndex) {
+                        HorizontalDivider()
+                    }
+                }
             }
         }
     }
@@ -635,9 +639,10 @@ private fun BlockLogRow(
         null
     } else {
         {
-            TextButton(onClick = onAllow, enabled = !alreadyAllowed) {
-                Text(
-                    stringResource(
+            IconButton(onClick = onAllow, enabled = !alreadyAllowed) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = stringResource(
                         if (alreadyAllowed) {
                             R.string.action_already_allowed
                         } else {
@@ -654,16 +659,21 @@ private fun BlockLogRow(
         headlineContent = {
             Text(
                 text = PhoneNumberFormatter.forDisplay(entry.number),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         supportingContent = {
             Text(
-                stringResource(
+                text = stringResource(
                     R.string.block_log_filter_and_time,
                     filterLabel,
                     DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
                 ),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         trailingContent = action,

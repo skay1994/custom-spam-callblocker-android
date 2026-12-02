@@ -12,8 +12,6 @@
     <string name="screening_role_unavailable">Papel indisponível neste aparelho</string>
     <string name="screening_role_activate">Liberar</string>
 
-    <string name="block_log_title">Bloqueios recentes</string>
-    <string name="block_log_support">Últimos bloqueios registrados neste aparelho.</string>
     <string name="block_log_empty_title">Nenhum bloqueio</string>
     <string name="block_log_empty">Quando uma chamada for bloqueada, ela aparece aqui.</string>
     <string name="block_log_empty_paused">O bloqueio está pausado.</string>
@@ -21,7 +19,7 @@
     <string name="block_log_clear_title">Limpar bloqueios?</string>
     <string name="block_log_clear_message">Todo o histórico local será apagado.</string>
     <string name="block_log_clear_confirm">Limpar</string>
-    <string name="block_log_filter_and_time">Filtro: %1$s • %2$s</string>
+    <string name="block_log_filter_and_time">%1$s · %2$s</string>
 
     <string name="settings_section_notifications">Notificações</string>
     <string name="settings_notify_title">Notificar chamadas bloqueadas</string>
@@ -88,7 +86,7 @@
     <string name="action_delete">Excluir</string>
     <string name="action_undo">Desfazer</string>
     <string name="action_allow_number">Permitir este número</string>
-    <string name="action_already_allowed">já permitido</string>
+    <string name="action_already_allowed">Número já permitido</string>
     <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
