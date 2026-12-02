@@ -105,6 +105,11 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 |:---:|:---:|
 | ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
 
+No registro que já está coberto por um ALLOW, a linha mostra o chip "Permitido" e o menu oferece
+"Bloquear número" (remove o ALLOW, com Desfazer), além de "Ligar" e "Remover" (em vermelho):
+
+![Menu de um registro de bloqueio](docs/screenshots/04-bloqueios-menu.png)
+
 ### Modo escuro
 
 O app segue o tema claro/escuro do sistema — as superfícies neutras acompanham e a cor de destaque
@@ -118,13 +123,19 @@ escolhida continua valendo (azul nas capturas abaixo).
 |:---:|:---:|
 | ![Bloqueios no modo escuro](docs/screenshots/04-bloqueios-escuro.png) | ![Configurações no modo escuro, com a cor de destaque azul](docs/screenshots/05-configuracoes-escuro.png) |
 
+O menu de um registro também acompanha o tema escuro:
+
+![Menu de um registro no modo escuro](docs/screenshots/04-bloqueios-menu-escuro.png)
+
 O menu lateral (hambúrguer na barra superior) alterna entre:
 
 - **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
   criar. Abaixo de "Filtros", uma linha lembra que Permitir vence Bloquear; no chip **Todos** as
   regras Permitir aparecem antes das Bloquear, sem mudar a decisão.
 - **Bloqueios**: registro local dos últimos 50 bloqueios, com o filtro que decidiu e o horário;
-  botão **Limpar** com confirmação.
+  a lixeira no topo remove todos com confirmação e o menu de cada registro permite liberar ou
+  bloquear o número de novo (com Desfazer), abrir o discador ou remover aquele registro (com
+  Desfazer).
 - **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
   "Abrir telefone" e "Sobre".
 

@@ -203,6 +203,7 @@ class CallFilterViewModelTest {
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
+        val current: List<BlockLogEntry> get() = flow.value
 
         override suspend fun record(entry: BlockLogEntry) {
             flow.value = flow.value + entry
@@ -211,6 +212,10 @@ class CallFilterViewModelTest {
         override suspend fun replace(entries: List<BlockLogEntry>) {
             replaced = entries
             flow.value = entries
+        }
+
+        override suspend fun remove(entry: BlockLogEntry) {
+            flow.value = flow.value.filterNot { existing -> existing == entry }
         }
 
         override suspend fun clear() {
@@ -328,6 +333,60 @@ class CallFilterViewModelTest {
 
         assertTrue(blockLog.cleared)
         assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `blocking an allowed number removes only its allow rule and undo restores it`() {
+        val allow = FilterRule(
+            id = "allow-target",
+            pattern = "5531983334444",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = "Permitido pelo registro",
+        )
+        val otherAllow = FilterRule(
+            id = "allow-other",
+            pattern = "5511*",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.DDD,
+        )
+        val repository = FakeRuleRepository(
+            RuleStoreState(rules = listOf(allow, otherAllow), protectionEnabled = true),
+        )
+        val viewModel = viewModel(repository)
+
+        viewModel.onBlockNumberFromLog(blockEntry())
+
+        assertEquals("allow-target", repository.removedId)
+        val message = viewModel.uiState.value.message as UiMessage.AllowRuleRemoved
+        assertEquals(R.string.snackbar_number_blocked_again, message.textResId)
+        assertEquals(allow, message.rule)
+
+        viewModel.onMessageAction(message)
+
+        assertEquals(listOf(allow), repository.addedRules)
+    }
+
+    @Test
+    fun `removing one block keeps the others and undo restores it`() {
+        val first = blockEntry("block-1")
+        val second = blockEntry("block-2").copy(blockedAt = 1_700_000_001_000)
+        val blockLog = FakeBlockLog(listOf(first, second))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(first)
+
+        assertEquals(listOf(second), blockLog.current)
+        val removedMessage = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        assertEquals(R.string.snackbar_block_removed, removedMessage.textResId)
+
+        viewModel.onMessageAction(removedMessage)
+
+        assertEquals(listOf(first, second), blockLog.current)
+        assertEquals(
+            R.string.snackbar_block_restored,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test
@@ -1462,6 +1521,18 @@ class CallFilterViewModelTest {
 
         viewModel.onDismissExportSheet()
         assertFalse(viewModel.uiState.value.exportSheetVisible)
+    }
+
+    @Test
+    fun `dial failure publishes a clear message`() {
+        val viewModel = viewModel()
+
+        viewModel.onDialFailed()
+
+        assertEquals(
+            R.string.snackbar_dial_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
     }
 
     @Test

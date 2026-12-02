@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.skay1994.callblocker.data.AppSettings
@@ -103,6 +105,14 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the block log menu`() = captureBlockLogMenu(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the block log menu in dark mode`() = captureBlockLogMenu(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
     fun `captures the settings screen`() = captureSettings(dark = false)
 
     @Test
@@ -142,13 +152,38 @@ class ScreenshotTest {
         capture("03-editar-filtro", dark)
     }
 
+    private fun blockRules() = listOf(
+        // O segundo registro já está coberto por um ALLOW exato: a ação "permitir" fica desabilitada.
+        FilterRule(
+            id = "allow-blocked-number",
+            pattern = "5511977776666",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = "Trabalho",
+        ),
+    )
+
     private fun captureBlockLog(dark: Boolean) {
-        val viewModel = viewModel(blocks = demoBlocks())
+        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
 
         capture("04-bloqueios", dark)
+    }
+
+    private fun captureBlockLogMenu(dark: Boolean) {
+        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("+55 11 97777-6666", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Bloquear número").assertExists()
+        composeRule.onNodeWithText("Ligar").assertExists()
+
+        capture("04-bloqueios-menu", dark)
     }
 
     private fun captureSettings(dark: Boolean) {
@@ -279,6 +314,7 @@ class ScreenshotTest {
 
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit
+        override suspend fun remove(entry: BlockLogEntry) = Unit
         override suspend fun clear() {
             flow.value = emptyList()
         }

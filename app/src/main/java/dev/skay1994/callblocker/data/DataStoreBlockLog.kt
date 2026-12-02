@@ -28,6 +28,13 @@ internal fun Flow<Preferences>.blockLogEntries(): Flow<List<BlockLogEntry>> =
             preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
         }
 
+private fun BlockLogEntry.sameRecordAs(other: BlockLogEntry): Boolean =
+    if (id.isNotEmpty() || other.id.isNotEmpty()) {
+        id == other.id
+    } else {
+        blockedAt == other.blockedAt && number == other.number && pattern == other.pattern
+    }
+
 class DataStoreBlockLog(context: Context) : BlockLog {
 
     private val dataStore = context.applicationContext.blockLogDataStore
@@ -44,6 +51,15 @@ class DataStoreBlockLog(context: Context) : BlockLog {
     override suspend fun replace(entries: List<BlockLogEntry>) {
         dataStore.edit { preferences ->
             preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(entries)
+        }
+    }
+
+    override suspend fun remove(entry: BlockLogEntry) {
+        dataStore.edit { preferences ->
+            val current = preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
+            preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(
+                current.filterNot { stored -> stored.sameRecordAs(entry) },
+            )
         }
     }
 

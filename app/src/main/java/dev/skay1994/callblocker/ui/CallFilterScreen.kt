@@ -28,10 +28,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -42,17 +42,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -66,6 +70,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -130,7 +135,6 @@ import dev.skay1994.callblocker.domain.FilterRule
 import dev.skay1994.callblocker.domain.PhoneNumberFormatter
 import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
-import dev.skay1994.callblocker.domain.isAllowableNumber
 import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.screening.BlockNotifier
 import dev.skay1994.callblocker.ui.theme.roles
@@ -177,6 +181,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val snackbarScope = rememberCoroutineScope()
     var actionFilter by rememberSaveable { mutableStateOf(RuleActionFilter.ALL) }
     var pendingExportKind by remember { mutableStateOf<BackupKind?>(null) }
+    var confirmClearBlocks by remember { mutableStateOf(false) }
 
     val roleRequestLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -200,6 +205,12 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshScreeningRole()
+    }
+
+    LaunchedEffect(uiState.currentScreen) {
+        if (uiState.currentScreen != Screen.BLOCKS) {
+            confirmClearBlocks = false
+        }
     }
 
     val message = uiState.message
@@ -278,6 +289,16 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                             )
                         }
                     },
+                    actions = {
+                        if (uiState.currentScreen == Screen.BLOCKS && uiState.recentBlocks.isNotEmpty()) {
+                            IconButton(onClick = { confirmClearBlocks = true }) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.block_log_clear_content_description),
+                                )
+                            }
+                        }
+                    },
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -317,8 +338,13 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     rules = uiState.rules,
                     protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
-                    onAllowNumber = viewModel::onAllowNumberFromLog,
+                    confirmClear = confirmClearBlocks,
+                    onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
                     onClear = viewModel::clearBlockLog,
+                    onAllowNumber = viewModel::onAllowNumberFromLog,
+                    onBlockNumber = viewModel::onBlockNumberFromLog,
+                    onRemoveBlock = viewModel::onBlockLogEntryRemove,
+                    onDialFailed = viewModel::onDialFailed,
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     uiState = uiState,
@@ -516,11 +542,20 @@ private fun BlockLogScreen(
     rules: List<FilterRule>,
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
-    onAllowNumber: (BlockLogEntry) -> Unit,
+    confirmClear: Boolean,
+    onConfirmClearChange: (Boolean) -> Unit,
     onClear: () -> Unit,
+    onAllowNumber: (BlockLogEntry) -> Unit,
+    onBlockNumber: (BlockLogEntry) -> Unit,
+    onRemoveBlock: (BlockLogEntry) -> Unit,
+    onDialFailed: () -> Unit,
 ) {
-    var confirmClear by remember { mutableStateOf(false) }
     val latest = blocks.asReversed()
+    var expandedEntryKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(blocks) {
+        expandedEntryKey = null
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -565,43 +600,43 @@ private fun BlockLogScreen(
                 }
             }
         } else {
-            item(key = "block-log-header") {
-                ListItem(
-                    colors = flatListItemColors(),
-                    headlineContent = { Text(stringResource(R.string.block_log_title)) },
-                    supportingContent = { Text(stringResource(R.string.block_log_support)) },
-                    trailingContent = {
-                        TextButton(onClick = { confirmClear = true }) {
-                            Text(stringResource(R.string.block_log_clear))
-                        }
-                    },
-                )
-            }
-            itemsIndexed(
-                items = latest,
-                key = { index, entry ->
-                    entry.id.takeIf { id -> id.isNotEmpty() }
-                        ?: "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
-                },
-            ) { _, entry ->
-                BlockLogRow(
-                    entry = entry,
-                    alreadyAllowed = isNumberAllowed(entry.number, rules),
-                    onAllow = { onAllowNumber(entry) },
-                )
+            latest.forEachIndexed { index, entry ->
+                val key = blockLogKey(entry, index)
+                item(key = key) {
+                    BlockLogRow(
+                        entry = entry,
+                        alreadyAllowed = isNumberAllowed(entry.number, rules),
+                        expanded = expandedEntryKey == key,
+                        onExpandedChange = { expanded ->
+                            expandedEntryKey = if (expanded) key else null
+                        },
+                        onAllow = { onAllowNumber(entry) },
+                        onBlock = { onBlockNumber(entry) },
+                        onRemove = { onRemoveBlock(entry) },
+                        onDialFailed = onDialFailed,
+                    )
+                }
+                if (index != latest.lastIndex) {
+                    item(key = "block-divider-$index") {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                    }
+                }
             }
         }
     }
 
     if (confirmClear) {
         AlertDialog(
-            onDismissRequest = { confirmClear = false },
+            onDismissRequest = { onConfirmClearChange(false) },
             title = { Text(stringResource(R.string.block_log_clear_title)) },
             text = { Text(stringResource(R.string.block_log_clear_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmClear = false
+                        onConfirmClearChange(false)
                         onClear()
                     },
                 ) {
@@ -609,7 +644,7 @@ private fun BlockLogScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClear = false }) {
+                TextButton(onClick = { onConfirmClearChange(false) }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -617,12 +652,23 @@ private fun BlockLogScreen(
     }
 }
 
+private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
+    entry.id.ifEmpty {
+        "block-${entry.blockedAt}-${entry.number}-${entry.pattern}-$index"
+    }
+
 @Composable
 private fun BlockLogRow(
     entry: BlockLogEntry,
     alreadyAllowed: Boolean,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
     onAllow: () -> Unit,
+    onBlock: () -> Unit,
+    onRemove: () -> Unit,
+    onDialFailed: () -> Unit,
 ) {
+    val context = LocalContext.current
     val filterLabel = BlockFilterLabel.of(
         description = entry.description,
         pattern = entry.pattern,
@@ -631,42 +677,102 @@ private fun BlockLogRow(
             else -> stringResource(R.string.rule_international_title)
         },
     )
-    val action: (@Composable () -> Unit)? = if (!isAllowableNumber(entry.number)) {
-        null
-    } else {
-        {
-            TextButton(onClick = onAllow, enabled = !alreadyAllowed) {
-                Text(
-                    stringResource(
-                        if (alreadyAllowed) {
-                            R.string.action_already_allowed
-                        } else {
-                            R.string.action_allow_number
-                        },
-                    ),
-                )
-            }
-        }
-    }
+    val actions = blockLogActions(entry.number, alreadyAllowed)
+    val menuItemColors = MenuDefaults.itemColors(
+        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+    )
 
     ListItem(
+        modifier = Modifier.clickable(
+            role = Role.Button,
+            onClickLabel = stringResource(R.string.block_log_more_actions),
+            onClick = { onExpandedChange(true) },
+        ),
         colors = flatListItemColors(),
         headlineContent = {
-            Text(
-                text = PhoneNumberFormatter.forDisplay(entry.number),
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = PhoneNumberFormatter.forDisplay(entry.number),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (alreadyAllowed) {
+                    Spacer(Modifier.width(8.dp))
+                    AssistChip(
+                        onClick = {},
+                        label = { Text(stringResource(R.string.block_log_allowed_chip)) },
+                    )
+                }
+            }
         },
         supportingContent = {
             Text(
-                stringResource(
+                text = stringResource(
                     R.string.block_log_filter_and_time,
                     filterLabel,
                     DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
                 ),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
-        trailingContent = action,
+        trailingContent = {
+            Box {
+                IconButton(onClick = { onExpandedChange(true) }) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = null,
+                    )
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { onExpandedChange(false) },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(allowActionLabel(actions.allow))) },
+                        enabled = actions.allow != AllowActionState.UNAVAILABLE,
+                        colors = menuItemColors,
+                        onClick = {
+                            onExpandedChange(false)
+                            if (actions.allow == AllowActionState.ALREADY_ALLOWED) {
+                                onBlock()
+                            } else {
+                                onAllow()
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.block_log_call)) },
+                        enabled = actions.canCall,
+                        colors = menuItemColors,
+                        onClick = {
+                            onExpandedChange(false)
+                            dialIntent(entry.number)?.let { intent ->
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure { onDialFailed() }
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.block_log_remove),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
+                        onClick = {
+                            onExpandedChange(false)
+                            onRemove()
+                        },
+                    )
+                }
+            }
+        },
     )
 }
 
