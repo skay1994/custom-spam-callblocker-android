@@ -217,6 +217,7 @@ class CallFilterViewModelTest {
         var replaced: List<BlockLogEntry>? = null
         var failure: Throwable? = null
         var removeGate: CompletableDeferred<Unit>? = null
+        var clearGate: CompletableDeferred<Unit>? = null
         var total: Long = maxOf(initialTotal, initial.size.toLong())
             private set
         val current: List<BlockLogEntry> get() = flow.value.entries
@@ -262,6 +263,7 @@ class CallFilterViewModelTest {
         }
 
         override suspend fun clear() {
+            clearGate?.await()
             failure?.let { throw it }
             cleared = true
             publish(emptyList(), 0)
@@ -1683,21 +1685,61 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `failed clear keeps the pending undo valid`() {
+    fun `failed clear restores the pending undo`() {
         val entry = blockEntry("b1")
         val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        assertTrue(viewModel.uiState.value.message is UiMessage.BlockRemoved)
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+
+        val message = viewModel.uiState.value.message
+        assertTrue(message is UiMessage.BlockRemoved)
+        viewModel.onMessageAction(message as UiMessage.BlockRemoved)
+
+        assertEquals(listOf(entry), blockLog.current)
+        assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `undo is rejected while clear is in flight and works after failure`() = runBlocking {
+        val entry = blockEntry("b1")
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog(listOf(entry)).apply { clearGate = gate }
         val viewModel = viewModel(blockLog = blockLog)
 
         viewModel.onBlockLogEntryRemove(entry)
         val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
         viewModel.onMessageShown()
 
-        blockLog.failure = IOException("disco cheio")
         viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+        assertTrue(blockLog.current.isEmpty())
+
+        blockLog.failure = IOException("disco cheio")
+        gate.complete(Unit)
         viewModel.onMessageAction(removed)
 
         assertEquals(listOf(entry), blockLog.current)
         assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `clear signal only advances on success`() {
+        val blockLog = FakeBlockLog()
+        val viewModel = viewModel(blockLog = blockLog)
+        val before = viewModel.uiState.value.clearSignal
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+        assertEquals(before, viewModel.uiState.value.clearSignal)
+
+        blockLog.failure = null
+        viewModel.clearBlockLog()
+        assertEquals(before + 1, viewModel.uiState.value.clearSignal)
     }
 
     @Test

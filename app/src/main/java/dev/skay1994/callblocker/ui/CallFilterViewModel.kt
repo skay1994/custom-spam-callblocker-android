@@ -456,15 +456,27 @@ class CallFilterViewModel(
         runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
+        val epochBefore = logEpoch
+        val pendingUndo = message.value as? UiMessage.BlockRemoved
+
+        // Invalida já qualquer "Desfazer" visível ou em voo: durante o clear suspenso ele não
+        // pode disputar a escrita com a limpeza. Em falha, a época e o Desfazer voltam.
+        logEpoch += 1
+        message.value = null
+
         coroutineScope.launch {
             runCatching { blockLog.clear() }
                 .onSuccess {
-                    // Só invalida o undo depois que a limpeza realmente aconteceu.
-                    logEpoch += 1
-                    message.value = null
                     clearSignal.value += 1
                 }
-                .onFailure { postText(R.string.snackbar_save_failed) }
+                .onFailure {
+                    logEpoch = epochBefore
+                    if (pendingUndo != null) {
+                        message.value = pendingUndo
+                    } else {
+                        postText(R.string.snackbar_save_failed)
+                    }
+                }
         }
     }
 

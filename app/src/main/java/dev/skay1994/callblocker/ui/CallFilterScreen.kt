@@ -102,6 +102,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -248,8 +249,10 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         }
     }
 
+    var handledClearSignal by rememberSaveable { mutableLongStateOf(0L) }
     LaunchedEffect(uiState.clearSignal) {
-        if (uiState.clearSignal > 0) {
+        if (uiState.clearSignal > handledClearSignal) {
+            handledClearSignal = uiState.clearSignal
             snackbarHostState.currentSnackbarData?.dismiss()
         }
     }
