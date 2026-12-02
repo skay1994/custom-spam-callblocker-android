@@ -11,6 +11,7 @@ import dev.skay1994.callblocker.data.BackupDecodeResult
 import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogCodec
+import dev.skay1994.callblocker.data.BlockLogState
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
@@ -29,6 +30,7 @@ import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -202,35 +204,49 @@ class CallFilterViewModelTest {
         initialTotal: Long = initial.size.toLong(),
     ) : BlockLog {
 
-        private val flow = MutableStateFlow(initial)
-        private val totalFlow = MutableStateFlow(initialTotal)
+        private val flow = MutableStateFlow(
+            BlockLogState(
+                entries = initial,
+                totalBlocked = maxOf(initialTotal, initial.size.toLong()),
+            ),
+        )
 
-        override val entries: Flow<List<BlockLogEntry>> = flow
-        override val totalBlocked: Flow<Long> = totalFlow
+        override val state: Flow<BlockLogState> = flow
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
-        var total: Long = initialTotal
+        var failure: Throwable? = null
+        var removeGate: CompletableDeferred<Unit>? = null
+        var clearGate: CompletableDeferred<Unit>? = null
+        var clearCalls = 0
+        var total: Long = maxOf(initialTotal, initial.size.toLong())
             private set
-        val current: List<BlockLogEntry> get() = flow.value
+        val current: List<BlockLogEntry> get() = flow.value.entries
+
+        private fun publish(entries: List<BlockLogEntry>, total: Long) {
+            this.total = total
+            flow.value = BlockLogState(entries = entries, totalBlocked = total)
+        }
 
         override suspend fun record(entry: BlockLogEntry) {
-            flow.value = flow.value + entry
-            total += 1
-            totalFlow.value = total
+            val entries = (current + entry).takeLast(BlockLogCodec.MAX_ENTRIES)
+            publish(entries, total + 1)
         }
 
         override suspend fun replace(entries: List<BlockLogEntry>) {
             replaced = entries
-            flow.value = entries
+            publish(entries, maxOf(total, entries.size.toLong()))
         }
 
         override suspend fun remove(entry: BlockLogEntry) {
-            flow.value = flow.value.filterNot { existing -> existing == entry }
+            removeGate?.await()
+            val index = current.indexOfFirst { stored -> stored == entry }
+            val entries = if (index < 0) current else current.filterIndexed { pos, _ -> pos != index }
+            publish(entries, total)
         }
 
         override suspend fun insertIfMissing(entry: BlockLogEntry) {
-            val exists = flow.value.any { stored ->
+            val exists = current.any { stored ->
                 if (entry.id.isNotEmpty()) {
                     stored.id == entry.id
                 } else {
@@ -241,16 +257,18 @@ class CallFilterViewModelTest {
             }
             if (exists) return
 
-            flow.value = (flow.value + entry)
+            val next = (current + entry)
                 .sortedBy { block -> block.blockedAt }
                 .takeLast(BlockLogCodec.MAX_ENTRIES)
+            publish(next, maxOf(total, next.size.toLong()))
         }
 
         override suspend fun clear() {
+            clearCalls += 1
+            clearGate?.await()
+            failure?.let { throw it }
             cleared = true
-            flow.value = emptyList()
-            total = 0
-            totalFlow.value = 0
+            publish(emptyList(), 0)
         }
     }
 
@@ -262,6 +280,7 @@ class CallFilterViewModelTest {
         blockLog: BlockLog = FakeBlockLog(),
         settingsRepository: SettingsRepository = FakeSettingsRepository(),
         dynamicColorAvailable: Boolean = true,
+        nowProvider: () -> Long = { TEST_NOW },
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
@@ -272,7 +291,7 @@ class CallFilterViewModelTest {
         dynamicColorAvailable = dynamicColorAvailable,
         permitDescription = "Permitido pelo registro",
         notInContactsDescription = NOT_IN_CONTACTS_DESCRIPTION,
-        nowProvider = { TEST_NOW },
+        nowProvider = nowProvider,
         scope = CoroutineScope(Dispatchers.Unconfined),
         backgroundDispatcher = Dispatchers.Unconfined,
     )
@@ -392,17 +411,82 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `block log labels are the expected ones`() {
+    fun `old records keep the total while the seven day list is empty`() {
+        val day = 24L * 60L * 60L * 1000L
+        val blockLog = FakeBlockLog(
+            listOf(blockEntry("old").copy(blockedAt = TEST_NOW - 8 * day)),
+            initialTotal = 7,
+        )
+        val viewModel = viewModel(blockLog = blockLog)
+
+        assertEquals(7L, viewModel.uiState.value.totalBlocked)
+        assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `selecting blocks refreshes the seven day window`() {
+        val day = 24L * 60L * 60L * 1000L
+        var now = TEST_NOW
+        val blockLog = FakeBlockLog(
+            listOf(blockEntry("recent").copy(blockedAt = TEST_NOW - 6 * day)),
+            initialTotal = 1,
+        )
+        val viewModel = viewModel(blockLog = blockLog, nowProvider = { now })
+
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
+
+        now += 8 * day
+        viewModel.onSelectScreen(Screen.BLOCKS)
+
+        assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+
+        now = TEST_NOW
+        viewModel.onScreenResumed()
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
+    }
+
+    @Test
+    fun `fake log keeps at most fifty entries and counts all records`() = runBlocking {
+        val blockLog = FakeBlockLog()
+
+        repeat(51) { index ->
+            blockLog.record(
+                BlockLogEntry(
+                    number = "5511988887777",
+                    pattern = "",
+                    blockedAt = index.toLong(),
+                    id = "b$index",
+                ),
+            )
+        }
+
+        assertEquals(BlockLogCodec.MAX_ENTRIES, blockLog.current.size)
+        assertEquals(51L, blockLog.total)
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR")
+    fun `block log labels use the pt-BR zero and plurals`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
         assertEquals("Total bloqueado", context.getString(R.string.block_log_total_label))
+        assertEquals("Nenhum bloqueio", context.getString(R.string.block_log_empty_title))
         assertEquals(
-            "Nenhum bloqueio nos últimos 7 dias",
-            context.getString(R.string.block_log_none_last_7_days),
+            "Nenhum bloqueio neste período",
+            context.getString(R.string.block_log_empty_period_title),
         )
         assertEquals(
-            "3 nos últimos 7 dias",
-            context.resources.getQuantityString(R.plurals.block_log_last_7_days, 3, 3),
+            "Só os últimos 7 dias aparecem aqui.",
+            context.getString(R.string.block_log_only_last_7_days),
+        )
+        assertEquals("0 registros", context.getString(R.string.block_log_records_zero))
+        assertEquals(
+            "1 registro",
+            context.resources.getQuantityString(R.plurals.block_log_records, 1, 1),
+        )
+        assertEquals(
+            "3 registros",
+            context.resources.getQuantityString(R.plurals.block_log_records, 3, 3),
         )
     }
 
@@ -1600,6 +1684,196 @@ class CallFilterViewModelTest {
 
         viewModel.onDismissExportSheet()
         assertFalse(viewModel.uiState.value.exportSheetVisible)
+    }
+
+    @Test
+    fun `failed clear keeps the epoch and the published undo`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+
+        assertEquals(listOf(entry), blockLog.current)
+        assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `concurrent clear only calls the repository once`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply { clearGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.clearBlockLog()
+        viewModel.clearBlockLog()
+
+        assertEquals(1, blockLog.clearCalls)
+
+        gate.complete(Unit)
+        assertEquals(1, blockLog.clearCalls)
+    }
+
+    @Test
+    fun `undo is rejected while clear is in flight and works after failure`() = runBlocking {
+        val entry = blockEntry("b1")
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog(listOf(entry)).apply { clearGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+
+        viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+        assertTrue(blockLog.current.isEmpty())
+
+        blockLog.failure = IOException("disco cheio")
+        gate.complete(Unit)
+        viewModel.onMessageAction(removed)
+
+        assertEquals(listOf(entry), blockLog.current)
+        assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `clear signal only advances after the suspended clear succeeds`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply { clearGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+        val before = viewModel.uiState.value.clearSignal
+
+        viewModel.clearBlockLog()
+        assertEquals(before, viewModel.uiState.value.clearSignal)
+
+        gate.complete(Unit)
+        assertEquals(before + 1, viewModel.uiState.value.clearSignal)
+    }
+
+    @Test
+    fun `failed clear without an undo posts a save error`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog().apply {
+            clearGate = gate
+            failure = IOException("disco cheio")
+        }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.clearBlockLog()
+        gate.complete(Unit)
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
+    }
+
+    @Test
+    fun `failed clear after the undo was used posts the error`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageAction(removed)
+        assertEquals(listOf(entry), blockLog.current)
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+
+        // O Desfazer já foi consumido: não há como restaurar nada, então o erro precisa aparecer.
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
+    }
+
+    @Test
+    fun `a dismissed undo no longer suppresses the clear error`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+        viewModel.onMessageDismissed(removed.id)
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+
+        val message = viewModel.uiState.value.message as UiMessage.Text
+        assertEquals(R.string.snackbar_save_failed, message.textResId)
+    }
+
+    @Test
+    fun `importing a log invalidates the previous undo`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+
+        viewModel.importContent(
+            """{"version":2,"kind":"LOG","blockLog":[{"number":"5511900000000","pattern":"","blockedAt":1699999999000,"id":"imported"}]}""",
+        )
+        viewModel.confirmImport()
+        viewModel.onMessageAction(removed)
+
+        assertEquals(listOf("imported"), blockLog.current.map { block -> block.id })
+    }
+
+    @Test
+    fun `remove in flight plus clear ignores the old undo`() = runBlocking {
+        val entry = blockEntry("b1")
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog(listOf(entry)).apply { removeGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        viewModel.clearBlockLog()
+        gate.complete(Unit)
+
+        assertNull(viewModel.uiState.value.message)
+        assertTrue(blockLog.current.isEmpty())
+        assertEquals(0L, blockLog.total)
+    }
+
+    @Test
+    fun `clearing after the snackbar was shown invalidates the old undo`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+        assertNull(viewModel.uiState.value.message)
+
+        viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+
+        assertTrue(blockLog.current.isEmpty())
+        assertEquals(0L, blockLog.total)
+    }
+
+    @Test
+    fun `clearing the log drops the pending undo message`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        assertNotNull(viewModel.uiState.value.message)
+
+        viewModel.clearBlockLog()
+
+        assertNull(viewModel.uiState.value.message)
     }
 
     @Test

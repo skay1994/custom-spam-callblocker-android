@@ -44,7 +44,7 @@ Projeto escrito por agentes de IA no **OpenCode**, com revisão a cada etapa.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 311 testes JVM |
+| Testes | JUnit 4 — 332 testes JVM |
 
 APK release (R8 + recursos encolhidos): ~3 MB; debug: ~31 MB. Permissões:
 
@@ -103,12 +103,17 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 
 | Bloqueios | Configurações |
 |:---:|:---:|
-| ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
+| ![Total bloqueado e registros dos últimos 7 dias](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
 
 No registro que já está coberto por um ALLOW, a linha mostra o chip "Permitido" e o menu oferece
 "Bloquear número" (remove o ALLOW, com Desfazer), além de "Ligar" e "Remover" (em vermelho):
 
 ![Menu de um registro de bloqueio](docs/screenshots/04-bloqueios-menu.png)
+
+Quando só restam registros com mais de 7 dias, o total continua no topo, a lista fica vazia e a
+lixeira continua disponível:
+
+![Bloqueios com total antigo](docs/screenshots/04-bloqueios-antigos.png)
 
 ### Modo escuro
 
@@ -132,11 +137,12 @@ O menu lateral (hambúrguer na barra superior) alterna entre:
 - **Início**: estado do papel de triagem, chave de proteção, lista de filtros e o botão **+** para
   criar. Abaixo de "Filtros", uma linha lembra que Permitir vence Bloquear; no chip **Todos** as
   regras Permitir aparecem antes das Bloquear, sem mudar a decisão.
-- **Bloqueios**: mostra o **total bloqueado** (vitalício) no topo e a lista dos últimos **7 dias**,
-  com o filtro que decidiu e o horário; o armazenamento guarda até 50 para exportação/contagem.
-  A lixeira no topo remove todos com confirmação e o menu de cada registro permite liberar ou
-  bloquear o número de novo (com Desfazer), abrir o discador ou remover aquele registro (com
-  Desfazer).
+- **Bloqueios**: mostra o **total de bloqueios registrados neste aparelho** no topo e a lista dos
+  últimos **7 dias**, com o filtro que decidiu e o horário; o armazenamento guarda até 50 para
+  exportação/contagem. O total começa a contar nesta versão: na migração ele usa o número de
+  registros guardados (até 50), não o histórico anterior completo. A lixeira no topo remove todos
+  (histórico e total) com confirmação e o menu de cada registro permite liberar ou bloquear o
+  número de novo (com Desfazer), abrir o discador ou remover aquele registro (com Desfazer).
 - **Configurações**: notificação de bloqueio, cor de destaque, exportar/importar por partes,
   "Abrir telefone" e "Sobre".
 
@@ -232,13 +238,13 @@ export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleRelease      # APK otimizado (R8) em app/build/outputs/apk/release/
 ./gradlew assembleDebug        # APK debug, sem minificação
-./gradlew testDebugUnitTest    # 311 testes
+./gradlew testDebugUnitTest    # 332 testes
 ./gradlew lintDebug
 ```
 
-A release fica assinada quando `KEYSTORE_PATH` e as senhas estão definidos (veja
-"Assinatura estável" abaixo); no CI os secrets fazem isso. O download em
-**Releases** é o APK release otimizado. Para instalar um build local assinado:
+A release é **sempre assinada**: com as quatro variáveis do keystore usa a chave estável; sem
+elas, usa a chave debug **local**. O download em **Releases** é o APK release otimizado. Para
+instalar um build local:
 
 ```bash
 adb install -r app/build/outputs/apk/release/app-release.apk
@@ -268,10 +274,13 @@ Exemplos: `0.1.2` → 102, `0.2.0` → 200, `1.0.0` → 10000.
 
 Cada runner do GitHub gera um keystore novo, então APKs de builds diferentes sairiam com
 assinaturas diferentes e o Android recusaria a atualização ("signatures do not match"). O workflow
-assina o **APK release** com um keystore fixo quando os quatro secrets existem e é esse APK que
-vai para o artefato e para a release. Sem os secrets, o build local continua usando o debug
-padrão. Debug e release usam a mesma chave e o mesmo `applicationId` (sem sufixo), então um
-instala por cima do outro.
+assina o **APK release** com um keystore fixo (`stable`) quando os quatro secrets existem e é esse
+APK que vai para o artefato e para a release. Sem os secrets, o build local ainda gera uma release,
+mas assinada com a **chave debug local**: ela **não instala por cima** da release do CI
+(`INSTALL_FAILED_UPDATE_INCOMPATIBLE`) e, como `allowBackup="false"`, desinstalar apaga filtros e
+registro. Para atualizar sem perder dados, use sempre o APK da release do CI (mesma chave). Debug e
+release usam a mesma chave e o mesmo `applicationId` (sem sufixo) quando o keystore estável está
+configurado.
 
 Gerar o keystore (guarde o `.jks` e as senhas fora do repositório):
 

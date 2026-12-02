@@ -48,6 +48,7 @@ import dev.skay1994.callblocker.domain.stripBom
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,8 +101,13 @@ class CallFilterViewModel(
     private val message = MutableStateFlow<UiMessage?>(null)
     private val exportSheetVisible = MutableStateFlow(false)
     private val pendingImport = MutableStateFlow<DecodedBackup?>(null)
+    private val clearSignal = MutableStateFlow(0L)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
+    private val nowRefresh = MutableStateFlow(0L)
+    private var logEpoch = 0L
+    private var isBlockLogClearing = false
+    private var lastBlockRemoved: UiMessage.BlockRemoved? = null
     private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
@@ -149,9 +155,14 @@ class CallFilterViewModel(
     private data class Overlay(
         val exportSheetVisible: Boolean = false,
         val pendingImport: ImportPreview? = null,
+        val clearSignal: Long = 0L,
     )
 
-    private val overlay: Flow<Overlay> = combine(exportSheetVisible, pendingImport) { visible, backup ->
+    private val overlay: Flow<Overlay> = combine(
+        exportSheetVisible,
+        pendingImport,
+        clearSignal,
+    ) { visible, backup, signal ->
         Overlay(
             exportSheetVisible = visible,
             pendingImport = backup?.let { decoded ->
@@ -160,6 +171,7 @@ class CallFilterViewModel(
                     hasLog = decoded.blockLog != null,
                 )
             },
+            clearSignal = signal,
         )
     }
 
@@ -177,20 +189,25 @@ class CallFilterViewModel(
 
     private val settingsUi: Flow<SettingsUi> = combine(
         settingsState,
-        blockLog.entries,
-        blockLog.totalBlocked,
-    ) { settings, blocks, total ->
+        blockLog.state,
+        nowRefresh,
+    ) { settings, log, _ ->
+        val now = nowProvider()
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
             accentColor = settings.accentColor,
-            blocks = recentEntries(blocks, nowProvider()).map { entry ->
+            blocks = recentEntries(log.entries, now).map { entry ->
                 BlockLogItem(
                     entry = entry,
-                    relativeTime = DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
+                    relativeTime = DateUtils.getRelativeTimeSpanString(
+                        entry.blockedAt,
+                        now,
+                        DateUtils.MINUTE_IN_MILLIS,
+                    ).toString(),
                 )
             }.toImmutableList(),
-            totalBlocked = total,
+            totalBlocked = log.totalBlocked,
         )
     }
 
@@ -251,6 +268,7 @@ class CallFilterViewModel(
             },
             exportSheetVisible = currentOverlay.exportSheetVisible,
             pendingImport = currentOverlay.pendingImport,
+            clearSignal = currentOverlay.clearSignal,
             message = currentMessage,
         )
     }.stateIn(
@@ -305,7 +323,14 @@ class CallFilterViewModel(
 
     fun onMessageAction(message: UiMessage) {
         when (message) {
-            is UiMessage.BlockRemoved -> restoreBlock(message.entry)
+            is UiMessage.BlockRemoved -> {
+                if (!isBlockLogClearing && message.epoch == logEpoch) {
+                    // Desfazer consumido: ele não está mais visível e não pode suprimir o aviso
+                    // de falha de uma limpeza (apenas no ramo aceito, não no recusado).
+                    if (lastBlockRemoved?.id == message.id) lastBlockRemoved = null
+                    restoreBlock(message.entry)
+                }
+            }
             is UiMessage.AllowRuleRemoved -> {
                 coroutineScope.launch {
                     runCatching { repository.add(message.rule) }
@@ -344,16 +369,21 @@ class CallFilterViewModel(
     }
 
     fun onBlockLogEntryRemove(entry: BlockLogEntry) {
+        val epoch = logEpoch
         coroutineScope.launch {
             runCatching { blockLog.remove(entry) }
                 .onSuccess {
+                    if (epoch != logEpoch) return@onSuccess
                     lastMessageId += 1
-                    message.value = UiMessage.BlockRemoved(
+                    val removedMessage = UiMessage.BlockRemoved(
                         textResId = R.string.snackbar_block_removed,
                         entry = entry,
+                        epoch = epoch,
                         id = lastMessageId,
                         actionLabelResId = R.string.action_undo,
                     )
+                    message.value = removedMessage
+                    lastBlockRemoved = removedMessage
                 }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
@@ -390,7 +420,17 @@ class CallFilterViewModel(
     }
 
     fun onSelectScreen(screen: Screen) {
+        if (screen == Screen.BLOCKS) {
+            // Recalcula "agora" ao abrir a tela, para o recorte e o "há X" não congelarem.
+            nowRefresh.value += 1
+        }
         this.screen.value = screen
+    }
+
+    fun onScreenResumed() {
+        if (screen.value == Screen.BLOCKS) {
+            nowRefresh.value += 1
+        }
     }
 
     fun onNotifyBlockedCallsChange(enabled: Boolean) {
@@ -426,8 +466,27 @@ class CallFilterViewModel(
         runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
+        if (isBlockLogClearing) return
+        isBlockLogClearing = true
+
         coroutineScope.launch {
-            runCatching { blockLog.clear() }.onFailure { postText(R.string.snackbar_save_failed) }
+            try {
+                blockLog.clear()
+                // A limpeza venceu: agora sim o Desfazer pendente perde a validade.
+                logEpoch += 1
+                lastBlockRemoved = null
+                message.value = null
+                clearSignal.value += 1
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (failure: Throwable) {
+                // A lista continua na tela; se havia um Desfazer válido, ele segue funcionando
+                // (a época não mudou). Sem Desfazer, avisa que a limpeza falhou.
+                val undoPending = lastBlockRemoved?.epoch == logEpoch
+                if (!undoPending) postText(R.string.snackbar_save_failed)
+            } finally {
+                isBlockLogClearing = false
+            }
         }
     }
 
@@ -625,6 +684,14 @@ class CallFilterViewModel(
         message.value = null
     }
 
+    /**
+     * O snackbar saiu da tela sem ação (toque fora, gesto ou tempo): o Desfazer não está mais
+     * visível, então deixa de suprimir o aviso de falha de uma limpeza.
+     */
+    fun onMessageDismissed(id: Long) {
+        if (lastBlockRemoved?.id == id) lastBlockRemoved = null
+    }
+
     private suspend fun buildEnvelope(kind: BackupKind): BackupEnvelope {
         // Antes da primeira coleta valem os valores iniciais vazios: espera o estado real.
         val rules = repository.state.first()
@@ -644,7 +711,7 @@ class CallFilterViewModel(
         val logSection = if (kind == BackupKind.SETTINGS) {
             null
         } else {
-            blockLog.entries.first().takeLast(BlockLogCodec.MAX_ENTRIES)
+            blockLog.state.first().entries.takeLast(BlockLogCodec.MAX_ENTRIES)
         }
 
         return BackupEnvelope(
@@ -750,6 +817,11 @@ class CallFilterViewModel(
             }
         }
 
+        if (backup.blockLog != null) {
+            // Importou um histórico novo: o Desfazer de uma remoção anterior não vale mais.
+            logEpoch += 1
+            lastBlockRemoved = null
+        }
         postText(R.string.snackbar_import_done)
     }
 
@@ -790,6 +862,8 @@ class CallFilterViewModel(
         actionPayload: String,
     ) {
         lastMessageId += 1
+        // A mensagem nova substitui o snackbar na tela: o Desfazer deixa de estar visível.
+        lastBlockRemoved = null
         message.value = UiMessage.Text(
             textResId = resId,
             id = lastMessageId,
@@ -800,11 +874,13 @@ class CallFilterViewModel(
 
     private fun postText(@StringRes resId: Int, vararg args: Any) {
         lastMessageId += 1
+        lastBlockRemoved = null
         message.value = UiMessage.Text(resId, args.toList(), lastMessageId)
     }
 
     private fun postQuantity(@PluralsRes resId: Int, quantity: Int, vararg args: Any) {
         lastMessageId += 1
+        lastBlockRemoved = null
         message.value = UiMessage.Quantity(resId, quantity, args.toList(), lastMessageId)
     }
 

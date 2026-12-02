@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,8 +53,11 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -97,6 +102,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,6 +117,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -118,6 +125,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -137,8 +145,10 @@ import dev.skay1994.callblocker.domain.RuleDraftParser
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.screening.BlockNotifier
+import dev.skay1994.callblocker.ui.theme.destructiveColors
 import dev.skay1994.callblocker.ui.theme.roles
 import dev.skay1994.callblocker.ui.theme.successColors
+import java.text.NumberFormat
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 
@@ -147,6 +157,13 @@ private val IMPORT_MIME_TYPES = arrayOf("application/json", "text/plain")
 @Composable
 private fun flatListItemColors(): ListItemColors =
     ListItemDefaults.colors(containerColor = Color.Transparent)
+
+@Composable
+private fun menuOutline(): Color = if (isSystemInDarkTheme()) {
+    MaterialTheme.colorScheme.outline
+} else {
+    MaterialTheme.colorScheme.outlineVariant
+}
 
 @Composable
 private fun baseSwitchColors(): SwitchColors = SwitchDefaults.colors(
@@ -206,6 +223,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.refreshScreeningRole()
+        viewModel.onScreenResumed()
     }
 
     LaunchedEffect(uiState.currentScreen) {
@@ -217,9 +235,20 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
     val message = uiState.message
     val actionLabel = message?.actionLabelResId?.let { label -> stringResource(label) }
 
+    var shownMessageId by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(message?.id) {
         val current = message ?: return@LaunchedEffect
         viewModel.onMessageShown()
+
+        // O id é gravado de forma síncrona, antes de lançar a corrotina: com duas mensagens
+        // seguidas, a segunda já enxerga a primeira registrada e a substitui em vez de as duas
+        // entrarem na fila do snackbar.
+        val previousShownId = shownMessageId
+        shownMessageId = current.id
+        if (previousShownId != -1L && previousShownId != current.id) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+
         snackbarScope.launch {
             val result = snackbarHostState.showSnackbar(
                 message = current.resolve(context),
@@ -227,7 +256,18 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
             )
             if (result == SnackbarResult.ActionPerformed) {
                 viewModel.onMessageAction(current)
+            } else {
+                // Dispensada ou expirada: o Desfazer não pode mais suprimir avisos.
+                viewModel.onMessageDismissed(current.id)
             }
+        }
+    }
+
+    var handledClearSignal by remember { mutableLongStateOf(uiState.clearSignal) }
+    LaunchedEffect(uiState.clearSignal) {
+        if (uiState.clearSignal > handledClearSignal) {
+            handledClearSignal = uiState.clearSignal
+            snackbarHostState.currentSnackbarData?.dismiss()
         }
     }
 
@@ -283,8 +323,12 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                         }
                     },
                     actions = {
-                        if (uiState.currentScreen == Screen.BLOCKS && uiState.recentBlocks.isNotEmpty()) {
-                            IconButton(onClick = { confirmClearBlocks = true }) {
+                        if (uiState.currentScreen == Screen.BLOCKS && uiState.totalBlocked > 0) {
+                            IconButton(
+                                onClick = { confirmClearBlocks = true },
+                                // 56dp da borda: o mesmo eixo dos \u22ee dos registros.
+                                modifier = Modifier.padding(end = 28.dp),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.block_log_clear_content_description),
@@ -580,82 +624,53 @@ private fun BlockLogScreen(
             .fillMaxSize()
             .padding(innerPadding),
     ) {
-        BlockLogTotal(totalBlocked = totalBlocked, recentCount = blocks.size)
+        BlockLogTotal(totalBlocked = totalBlocked)
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        if (totalBlocked > 0) {
+            BlockLogSection(count = blocks.size)
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
             if (latest.isEmpty()) {
-                if (totalBlocked > 0) {
-                    item(key = "block-log-empty-7d") {
-                        ListItem(
-                            colors = flatListItemColors(),
-                            headlineContent = {
-                                Text(stringResource(R.string.block_log_none_last_7_days))
-                            },
-                        )
-                    }
-                } else {
-                    item(key = "block-log-empty") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(40.dp),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.block_log_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(
-                                    if (protectionEnabled) {
-                                        R.string.block_log_empty
-                                    } else {
-                                        R.string.block_log_empty_paused
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
+                EmptyBlockLog(
+                    totalBlocked = totalBlocked,
+                    protectionEnabled = protectionEnabled,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    latest.forEachIndexed { index, item ->
+                        val entry = item.entry
+                        val key = blockLogKey(entry, index)
+                        item(key = key) {
+                            BlockLogRow(
+                                item = item,
+                                alreadyAllowed = isNumberAllowed(entry.number, rules),
+                                expanded = expandedEntryKey == key,
+                                onExpandedChange = { expanded ->
+                                    expandedEntryKey = if (expanded) key else null
+                                },
+                                onAllow = { onAllowNumber(entry) },
+                                onBlock = { onBlockNumber(entry) },
+                                onRemove = { onRemoveBlock(entry) },
+                                onDialFailed = onDialFailed,
                             )
                         }
-                    }
-                }
-            } else {
-                latest.forEachIndexed { index, item ->
-                    val entry = item.entry
-                    val key = blockLogKey(entry, index)
-                    item(key = key) {
-                        BlockLogRow(
-                            item = item,
-                            alreadyAllowed = isNumberAllowed(entry.number, rules),
-                            expanded = expandedEntryKey == key,
-                            onExpandedChange = { expanded ->
-                                expandedEntryKey = if (expanded) key else null
-                            },
-                            onAllow = { onAllowNumber(entry) },
-                            onBlock = { onBlockNumber(entry) },
-                            onRemove = { onRemoveBlock(entry) },
-                            onDialFailed = onDialFailed,
-                        )
-                    }
-                    if (index != latest.lastIndex) {
-                        item(key = "block-divider-$index") {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant,
-                            )
+                        if (index != latest.lastIndex) {
+                            item(key = "block-divider-$index") {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    color = menuOutline(),
+                                )
+                            }
                         }
                     }
                 }
@@ -688,36 +703,124 @@ private fun BlockLogScreen(
 }
 
 @Composable
-private fun BlockLogTotal(totalBlocked: Long, recentCount: Int) {
-    ListItem(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        colors = flatListItemColors(),
-        headlineContent = {
+private fun BlockLogTotal(totalBlocked: Long) {
+    val formattedTotal = remember(totalBlocked) {
+        NumberFormat.getIntegerInstance().format(totalBlocked)
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = totalBlocked.toString(),
-                style = MaterialTheme.typography.displaySmall,
+                text = formattedTotal,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                softWrap = false,
             )
-        },
-        supportingContent = {
-            Column {
-                Text(
-                    text = stringResource(R.string.block_log_total_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (recentCount > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.block_log_last_7_days,
-                            recentCount,
-                            recentCount,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-    )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.block_log_total_label),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BlockLogSection(count: Int) {
+    val countLabel = if (count == 0) {
+        stringResource(R.string.block_log_records_zero)
+    } else {
+        pluralStringResource(R.plurals.block_log_records, count, count)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 32.dp, end = 56.dp, top = 8.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.block_log_last_7_days_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics {
+                contentDescription = countLabel
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmptyBlockLog(
+    totalBlocked: Long,
+    protectionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val filteredByPeriod = totalBlocked > 0
+    BoxWithConstraints(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+        Icon(
+            imageVector = Icons.Default.Notifications,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(
+                if (filteredByPeriod) {
+                    R.string.block_log_empty_period_title
+                } else {
+                    R.string.block_log_empty_title
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(
+                when {
+                    filteredByPeriod -> R.string.block_log_only_last_7_days
+                    protectionEnabled -> R.string.block_log_empty
+                    else -> R.string.block_log_empty_paused
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        }
+    }
 }
 
 private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
@@ -772,6 +875,13 @@ private fun BlockLogRow(
                     AssistChip(
                         onClick = {},
                         label = { Text(stringResource(R.string.block_log_allowed_chip)) },
+                        colors = AssistChipDefaults.assistChipColors(
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = AssistChipDefaults.assistChipBorder(
+                            enabled = true,
+                            borderColor = menuOutline(),
+                        ),
                     )
                 }
             }
@@ -797,13 +907,18 @@ private fun BlockLogRow(
                     Icon(
                         imageVector = Icons.Default.MoreVert,
                         contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { onExpandedChange(false) },
+                    offset = DpOffset(x = (-16).dp, y = 0.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp,
+                    shape = MaterialTheme.shapes.extraSmall,
+                    border = BorderStroke(1.dp, menuOutline()),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(allowActionLabel(actions.allow))) },
@@ -830,13 +945,20 @@ private fun BlockLogRow(
                             }
                         },
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = menuOutline(),
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(
                                 text = stringResource(R.string.block_log_remove),
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.destructiveColors.color,
                             )
                         },
+                        colors = MenuDefaults.itemColors(
+                            textColor = MaterialTheme.destructiveColors.color,
+                        ),
                         onClick = {
                             onExpandedChange(false)
                             onRemove()
@@ -1665,7 +1787,7 @@ private fun RuleSheet(
                 TextButton(
                     onClick = { confirmDelete = true },
                     colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.destructiveColors.color,
                     ),
                 ) {
                     Text(stringResource(R.string.action_delete))

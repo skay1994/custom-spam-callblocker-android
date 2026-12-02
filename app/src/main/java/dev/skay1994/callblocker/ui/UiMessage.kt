@@ -41,6 +41,7 @@ sealed interface UiMessage {
     data class BlockRemoved(
         @StringRes val textResId: Int,
         val entry: BlockLogEntry,
+        val epoch: Long,
         override val id: Long = 0L,
         @StringRes override val actionLabelResId: Int? = null,
     ) : UiMessage {

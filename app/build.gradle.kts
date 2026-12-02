@@ -1,15 +1,47 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // Assinatura estável opcional (CI): sem as variáveis o build local segue com o debug padrão.
-val stableKeystorePath = System.getenv("KEYSTORE_PATH")
-val stableKeystorePassword = System.getenv("KEYSTORE_PASSWORD")
-val stableKeyAlias = System.getenv("KEY_ALIAS")
-val stableKeyPassword = System.getenv("KEY_PASSWORD")
+val stableKeystorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val stableKeystorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val stableKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val stableKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 val stableKeystoreFile = stableKeystorePath?.let { path -> file(path) }
-val hasStableSigning = stableKeystoreFile?.exists() == true &&
-    !stableKeystorePassword.isNullOrBlank() &&
-    !stableKeyAlias.isNullOrBlank() &&
-    !stableKeyPassword.isNullOrBlank()
+
+val missingSigning = buildList {
+    if (stableKeystorePath == null) add("KEYSTORE_PATH")
+    if (stableKeystorePassword == null) add("KEYSTORE_PASSWORD")
+    if (stableKeyAlias == null) add("KEY_ALIAS")
+    if (stableKeyPassword == null) add("KEY_PASSWORD")
+    if (stableKeystorePath != null && stableKeystoreFile?.isFile != true) {
+        add("arquivo do keystore (${stableKeystoreFile?.absolutePath ?: stableKeystorePath})")
+    }
+}
+val signingValues = listOf(
+    stableKeystorePath,
+    stableKeystorePassword,
+    stableKeyAlias,
+    stableKeyPassword,
+)
+val signingTouched = signingValues.any { value -> !value.isNullOrBlank() }
+val hasStableSigning = missingSigning.isEmpty()
+
+check(!signingTouched || hasStableSigning) {
+    "Assinatura estável incompleta: falta ${missingSigning.joinToString(", ")}. " +
+        "Defina as quatro variáveis e o keystore, ou nenhuma delas."
+}
+gradle.taskGraph.whenReady {
+    val packagesRelease = allTasks.any { task ->
+        task.name == "packageRelease" ||
+            task.name == "packageReleaseBundle" ||
+            task.name == "packageReleaseUniversalApk"
+    }
+    if (packagesRelease && System.getenv("CI") != null && !hasStableSigning) {
+        error(
+            "No CI a release precisa do keystore estável; falta " +
+                missingSigning.joinToString(", ") + "."
+        )
+    }
+}
 
 // Versão do app: o CI passa a tag via -P; sem ela, valem estes defaults do build local.
 val appVersionName = providers.gradleProperty("appVersionName").getOrElse("0.1.2")
@@ -57,8 +89,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             applicationIdSuffix = ""
-            if (hasStableSigning) {
-                signingConfig = signingConfigs.getByName("stable")
+            // Sem keystore estável, o release local usa o debug para continuar instalável.
+            signingConfig = if (hasStableSigning) {
+                signingConfigs.getByName("stable")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

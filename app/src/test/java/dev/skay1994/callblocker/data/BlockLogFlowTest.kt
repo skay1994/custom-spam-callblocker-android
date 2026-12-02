@@ -14,24 +14,26 @@ import org.junit.Test
 class BlockLogFlowTest {
 
     @Test
-    fun `failing storage flow falls back to an empty list`() = runBlocking {
+    fun `failing storage flow falls back to an empty state`() = runBlocking {
         val failing = flow<Preferences> { throw IOException("arquivo corrompido") }
 
-        val emissions = failing.blockLogEntries().toList()
+        val emissions = failing.blockLogState().toList()
 
         assertEquals(1, emissions.size)
-        assertTrue(emissions.single().isEmpty())
+        assertTrue(emissions.single().entries.isEmpty())
+        assertEquals(0L, emissions.single().totalBlocked)
     }
 
     @Test
-    fun `valid storage flow is decoded`() = runBlocking {
+    fun `valid storage flow is decoded with its total`() = runBlocking {
         val entries = listOf(BlockLogEntry("5511983334444", "553198333*", 123L))
         val preferences = preferencesOf(
             stringPreferencesKey("block_log_json") to BlockLogCodec.encode(entries),
         )
 
-        val emissions = flow { emit(preferences) }.blockLogEntries().toList()
+        val emissions = flow { emit(preferences) }.blockLogState().toList()
 
-        assertEquals(entries, emissions.single())
+        assertEquals(entries, emissions.single().entries)
+        assertEquals(1L, emissions.single().totalBlocked)
     }
 }

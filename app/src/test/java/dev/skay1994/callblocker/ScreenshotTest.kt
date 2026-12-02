@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -13,6 +14,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.BlockLogState
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
@@ -103,6 +105,42 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = DARK_QUALIFIERS)
     fun `captures the block log in dark mode`() = captureBlockLog(dark = true)
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the block log with only old records`() {
+        val day = 24L * 60 * 60 * 1000
+        val old = demoBlocks().first().copy(blockedAt = REFERENCE_NOW - 8 * day)
+        val viewModel = viewModel(
+            rules = blockRules(),
+            blocks = listOf(old),
+            totalBlocked = 128,
+        )
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        capture("04-bloqueios-antigos", dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `dismisses the pending undo after a successful clear`() {
+        val entry = demoBlocks().first()
+        val viewModel = viewModel(rules = blockRules(), blocks = listOf(entry), totalBlocked = 128)
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        viewModel.onBlockLogEntryRemove(entry)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfazer").assertIsDisplayed()
+
+        // O sinal de limpeza é consumido uma vez e dispensa o snackbar que ficou na tela.
+        viewModel.clearBlockLog()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Desfazer").assertDoesNotExist()
+    }
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
@@ -270,13 +308,13 @@ class ScreenshotTest {
     )
 
     private fun demoBlocks(): List<BlockLogEntry> {
-        // Instante fixo para o PNG não mudar de um dia para o outro.
-        val reference = Instant.parse("2026-12-01T18:00:00Z").toEpochMilli()
+        // Relativos ao now injetado: o texto mostra "há 3 dias/1 dia/2 horas".
+        val day = 24L * 60 * 60 * 1000
         return listOf(
             BlockLogEntry(
                 number = "14155550100",
                 pattern = "",
-                blockedAt = reference - 2 * 60 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - 3 * day,
                 description = "Chamadas de fora do Brasil",
                 kind = RuleKind.INTERNATIONAL,
                 id = "block-1",
@@ -284,7 +322,7 @@ class ScreenshotTest {
             BlockLogEntry(
                 number = "5511977776666",
                 pattern = "",
-                blockedAt = reference - 30 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - day,
                 description = "Fora da agenda",
                 kind = RuleKind.NOT_IN_CONTACTS,
                 id = "block-2",
@@ -292,7 +330,7 @@ class ScreenshotTest {
             BlockLogEntry(
                 number = "5511988887777",
                 pattern = "550303*",
-                blockedAt = reference - 2 * 60 * 1000,
+                blockedAt = REFERENCE_NOW - 2 * 60 * 60 * 1000,
                 description = "Telemarketing (prefixo 0303)",
                 kind = RuleKind.PREFIX,
                 id = "block-3",
@@ -319,18 +357,21 @@ class ScreenshotTest {
     }
 
     private class FakeBlockLog(initial: List<BlockLogEntry>, total: Long) : BlockLog {
-        private val flow = MutableStateFlow(initial)
-        private val totalFlow = MutableStateFlow(total)
+        private val flow = MutableStateFlow(
+            BlockLogState(
+                entries = initial,
+                totalBlocked = maxOf(total, initial.size.toLong()),
+            ),
+        )
 
-        override val entries: Flow<List<BlockLogEntry>> = flow
-        override val totalBlocked: Flow<Long> = totalFlow
+        override val state: Flow<BlockLogState> = flow
 
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit
         override suspend fun remove(entry: BlockLogEntry) = Unit
         override suspend fun insertIfMissing(entry: BlockLogEntry) = Unit
         override suspend fun clear() {
-            flow.value = emptyList()
+            flow.value = BlockLogState()
         }
     }
 

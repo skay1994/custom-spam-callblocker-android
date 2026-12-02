@@ -45,6 +45,22 @@ private val SuccessDark = SuccessColors(
     onContainer = Color(0xFFB7F397),
 )
 
+/** Vermelho destrutivo do app, legível como vermelho no claro e no escuro. */
+@Immutable
+data class DestructiveColors(val color: Color)
+
+val LocalDestructiveColors = staticCompositionLocalOf {
+    DestructiveColors(color = Color(0xFFB3261E))
+}
+
+val MaterialTheme.destructiveColors: DestructiveColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalDestructiveColors.current
+
+private val DestructiveLight = DestructiveColors(color = Color(0xFFB3261E))
+private val DestructiveDark = DestructiveColors(color = Color(0xFFFF8A7A))
+
 private val NeutralLightScheme = lightColorScheme(
     // base neutra fixa
     background = Color(0xFFF5F5F5),
@@ -144,7 +160,11 @@ fun BloqueioPessoalTheme(
     )
 
     val success = if (darkTheme) SuccessDark else SuccessLight
-    CompositionLocalProvider(LocalSuccessColors provides success) {
+    val destructive = if (darkTheme) DestructiveDark else DestructiveLight
+    CompositionLocalProvider(
+        LocalSuccessColors provides success,
+        LocalDestructiveColors provides destructive,
+    ) {
         MaterialTheme(colorScheme = base.withAccentRoles(roles), content = content)
     }
 }
