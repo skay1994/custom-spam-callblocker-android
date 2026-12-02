@@ -54,6 +54,7 @@ class ScreenshotTest {
         const val LIGHT_QUALIFIERS = "pt-rBR-w411dp-h891dp-xxhdpi"
         // Robolectric exige "night" antes da densidade.
         const val DARK_QUALIFIERS = "pt-rBR-w411dp-h891dp-night-xxhdpi"
+        val REFERENCE_NOW: Long = Instant.parse("2026-12-01T19:00:00Z").toEpochMilli()
     }
 
     @get:Rule
@@ -164,7 +165,11 @@ class ScreenshotTest {
     )
 
     private fun captureBlockLog(dark: Boolean) {
-        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
+        val viewModel = viewModel(
+            rules = blockRules(),
+            blocks = demoBlocks(),
+            totalBlocked = 128,
+        )
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
@@ -173,7 +178,11 @@ class ScreenshotTest {
     }
 
     private fun captureBlockLogMenu(dark: Boolean) {
-        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
+        val viewModel = viewModel(
+            rules = blockRules(),
+            blocks = demoBlocks(),
+            totalBlocked = 128,
+        )
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()
@@ -218,17 +227,19 @@ class ScreenshotTest {
     private fun viewModel(
         rules: List<FilterRule> = emptyList(),
         blocks: List<BlockLogEntry> = emptyList(),
+        totalBlocked: Long = blocks.size.toLong(),
         settings: AppSettings = AppSettings(useSystemColor = false),
     ): CallFilterViewModel = CallFilterViewModel(
         repository = FakeRuleRepository(rules),
         documents = FakeDocumentIO,
         defaultRules = DefaultRules("Telemarketing (prefixo 0303)"),
         screeningRole = FakeScreeningRole,
-        blockLog = FakeBlockLog(blocks),
+        blockLog = FakeBlockLog(blocks, totalBlocked),
         settingsRepository = FakeSettingsRepository(settings),
         dynamicColorAvailable = true,
         permitDescription = "Permitido pelo registro",
         notInContactsDescription = "Fora da agenda",
+        nowProvider = { REFERENCE_NOW },
         scope = CoroutineScope(Dispatchers.Unconfined),
         backgroundDispatcher = Dispatchers.Unconfined,
     )
@@ -307,10 +318,12 @@ class ScreenshotTest {
         ): FilterImportResult = FilterImportResult.Invalid
     }
 
-    private class FakeBlockLog(initial: List<BlockLogEntry>) : BlockLog {
+    private class FakeBlockLog(initial: List<BlockLogEntry>, total: Long) : BlockLog {
         private val flow = MutableStateFlow(initial)
+        private val totalFlow = MutableStateFlow(total)
 
         override val entries: Flow<List<BlockLogEntry>> = flow
+        override val totalBlocked: Flow<Long> = totalFlow
 
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit

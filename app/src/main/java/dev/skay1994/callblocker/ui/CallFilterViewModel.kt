@@ -28,6 +28,7 @@ import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
 import dev.skay1994.callblocker.data.FilterImportResult
 import dev.skay1994.callblocker.data.PlainTextRuleParser
+import dev.skay1994.callblocker.data.recentEntries
 import dev.skay1994.callblocker.data.RuleImportLimits
 import dev.skay1994.callblocker.data.RuleRepository
 import dev.skay1994.callblocker.data.RuleStoreState
@@ -77,6 +78,7 @@ class CallFilterViewModel(
     private val dynamicColorAvailable: Boolean,
     private val permitDescription: String,
     private val notInContactsDescription: String,
+    private val nowProvider: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope? = null,
     private val backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
@@ -133,6 +135,7 @@ class CallFilterViewModel(
         val useSystemColor: Boolean = true,
         val accentColor: AccentColor = AccentColor.GRAY,
         val blocks: ImmutableList<BlockLogItem> = persistentListOf(),
+        val totalBlocked: Long = 0,
     )
 
     private data class Chrome(
@@ -172,17 +175,22 @@ class CallFilterViewModel(
         Frame(loaded = isLoaded, screen = current, settingsLoaded = ready)
     }
 
-    private val settingsUi: Flow<SettingsUi> = combine(settingsState, blockLog.entries) { settings, blocks ->
+    private val settingsUi: Flow<SettingsUi> = combine(
+        settingsState,
+        blockLog.entries,
+        blockLog.totalBlocked,
+    ) { settings, blocks, total ->
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
             accentColor = settings.accentColor,
-            blocks = blocks.map { entry ->
+            blocks = recentEntries(blocks, nowProvider()).map { entry ->
                 BlockLogItem(
                     entry = entry,
                     relativeTime = DateUtils.getRelativeTimeSpanString(entry.blockedAt).toString(),
                 )
             }.toImmutableList(),
+            totalBlocked = total,
         )
     }
 
@@ -224,6 +232,7 @@ class CallFilterViewModel(
             screeningRoleAvailable = current.role.available,
             screeningRoleHeld = current.role.held,
             recentBlocks = current.settings.blocks,
+            totalBlocked = current.settings.totalBlocked,
             notifyBlockedCalls = current.settings.notifyBlockedCalls,
             useSystemColor = current.settings.useSystemColor,
             systemColorAvailable = dynamicColorAvailable,

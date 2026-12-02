@@ -328,6 +328,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                 )
                 Screen.BLOCKS -> BlockLogScreen(
                     blocks = uiState.recentBlocks,
+                    totalBlocked = uiState.totalBlocked,
                     rules = uiState.rules,
                     protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
@@ -555,6 +556,7 @@ private fun HomeScreen(
 @Composable
 private fun BlockLogScreen(
     blocks: ImmutableList<BlockLogItem>,
+    totalBlocked: Long,
     rules: ImmutableList<FilterRule>,
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
@@ -573,72 +575,88 @@ private fun BlockLogScreen(
         expandedEntryKey = null
     }
 
-    LazyColumn(
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(innerPadding),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (latest.isEmpty()) {
-            item(key = "block-log-empty") {
-                Column(
-                    modifier = Modifier
-                        .fillParentMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.block_log_empty_title),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(
-                            if (protectionEnabled) {
-                                R.string.block_log_empty
-                            } else {
-                                R.string.block_log_empty_paused
+        BlockLogTotal(totalBlocked = totalBlocked, recentCount = blocks.size)
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (latest.isEmpty()) {
+                if (totalBlocked > 0) {
+                    item(key = "block-log-empty-7d") {
+                        ListItem(
+                            colors = flatListItemColors(),
+                            headlineContent = {
+                                Text(stringResource(R.string.block_log_none_last_7_days))
                             },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        } else {
-            latest.forEachIndexed { index, item ->
-                val entry = item.entry
-                val key = blockLogKey(entry, index)
-                item(key = key) {
-                    BlockLogRow(
-                        item = item,
-                        alreadyAllowed = isNumberAllowed(entry.number, rules),
-                        expanded = expandedEntryKey == key,
-                        onExpandedChange = { expanded ->
-                            expandedEntryKey = if (expanded) key else null
-                        },
-                        onAllow = { onAllowNumber(entry) },
-                        onBlock = { onBlockNumber(entry) },
-                        onRemove = { onRemoveBlock(entry) },
-                        onDialFailed = onDialFailed,
-                    )
-                }
-                if (index != latest.lastIndex) {
-                    item(key = "block-divider-$index") {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant,
                         )
+                    }
+                } else {
+                    item(key = "block-log-empty") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = stringResource(R.string.block_log_empty_title),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(
+                                    if (protectionEnabled) {
+                                        R.string.block_log_empty
+                                    } else {
+                                        R.string.block_log_empty_paused
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            } else {
+                latest.forEachIndexed { index, item ->
+                    val entry = item.entry
+                    val key = blockLogKey(entry, index)
+                    item(key = key) {
+                        BlockLogRow(
+                            item = item,
+                            alreadyAllowed = isNumberAllowed(entry.number, rules),
+                            expanded = expandedEntryKey == key,
+                            onExpandedChange = { expanded ->
+                                expandedEntryKey = if (expanded) key else null
+                            },
+                            onAllow = { onAllowNumber(entry) },
+                            onBlock = { onBlockNumber(entry) },
+                            onRemove = { onRemoveBlock(entry) },
+                            onDialFailed = onDialFailed,
+                        )
+                    }
+                    if (index != latest.lastIndex) {
+                        item(key = "block-divider-$index") {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -667,6 +685,39 @@ private fun BlockLogScreen(
             },
         )
     }
+}
+
+@Composable
+private fun BlockLogTotal(totalBlocked: Long, recentCount: Int) {
+    ListItem(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        colors = flatListItemColors(),
+        headlineContent = {
+            Text(
+                text = totalBlocked.toString(),
+                style = MaterialTheme.typography.displaySmall,
+            )
+        },
+        supportingContent = {
+            Column {
+                Text(
+                    text = stringResource(R.string.block_log_total_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (recentCount > 0) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.block_log_last_7_days,
+                            recentCount,
+                            recentCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+    )
 }
 
 private fun blockLogKey(entry: BlockLogEntry, index: Int): String =
