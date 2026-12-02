@@ -722,7 +722,11 @@ private fun BlockLogTotal(totalBlocked: Long) {
 
 @Composable
 private fun BlockLogSection(count: Int) {
-    val countLabel = pluralStringResource(R.plurals.block_log_records, count, count)
+    val countLabel = if (count == 0) {
+        stringResource(R.string.block_log_records_zero)
+    } else {
+        pluralStringResource(R.plurals.block_log_records, count, count)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -766,13 +770,7 @@ private fun EmptyBlockLog(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = stringResource(
-                if (filteredByPeriod) {
-                    R.string.block_log_none_last_7_days
-                } else {
-                    R.string.block_log_empty_title
-                },
-            ),
+            text = stringResource(R.string.block_log_empty_title),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )

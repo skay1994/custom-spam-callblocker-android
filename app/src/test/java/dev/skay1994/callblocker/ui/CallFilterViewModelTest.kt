@@ -461,21 +461,24 @@ class CallFilterViewModelTest {
     }
 
     @Test
-    fun `block log labels are the expected ones`() {
+    @Config(qualifiers = "pt-rBR")
+    fun `block log labels use the pt-BR zero and plurals`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
         assertEquals("Total bloqueado", context.getString(R.string.block_log_total_label))
+        assertEquals("Nenhum bloqueio", context.getString(R.string.block_log_empty_title))
         assertEquals(
-            "Nenhum bloqueio nos últimos 7 dias",
-            context.getString(R.string.block_log_none_last_7_days),
+            "Só os últimos 7 dias aparecem aqui.",
+            context.getString(R.string.block_log_only_last_7_days),
+        )
+        assertEquals("0 registros", context.getString(R.string.block_log_records_zero))
+        assertEquals(
+            "1 registro",
+            context.resources.getQuantityString(R.plurals.block_log_records, 1, 1),
         )
         assertEquals(
             "3 registros",
             context.resources.getQuantityString(R.plurals.block_log_records, 3, 3),
-        )
-        assertEquals(
-            "0 registros",
-            context.resources.getQuantityString(R.plurals.block_log_records, 0, 0),
         )
     }
 

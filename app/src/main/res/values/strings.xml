@@ -15,8 +15,8 @@
     <string name="block_log_empty_title">Nenhum bloqueio</string>
     <string name="block_log_total_label">Total bloqueado</string>
     <string name="block_log_last_7_days_title">Últimos 7 dias</string>
-    <string name="block_log_none_last_7_days">Nenhum bloqueio nos últimos 7 dias</string>
     <string name="block_log_only_last_7_days">Só os últimos 7 dias aparecem aqui.</string>
+    <string name="block_log_records_zero">0 registros</string>
     <plurals name="block_log_records">
         <item quantity="one">%d registro</item>
         <item quantity="other">%d registros</item>
