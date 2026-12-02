@@ -245,6 +245,12 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
         }
     }
 
+    LaunchedEffect(uiState.clearSignal) {
+        if (uiState.clearSignal > 0) {
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+    }
+
     LaunchedEffect(uiState.scrollToEndSignal) {
         if (uiState.scrollToEndSignal <= 0) return@LaunchedEffect
 
@@ -352,10 +358,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     innerPadding = innerPadding,
                     confirmClear = confirmClearBlocks,
                     onConfirmClearChange = { confirmClear -> confirmClearBlocks = confirmClear },
-                    onClear = {
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        viewModel.clearBlockLog()
-                    },
+                    onClear = viewModel::clearBlockLog,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
                     onBlockNumber = viewModel::onBlockNumberFromLog,
                     onRemoveBlock = viewModel::onBlockLogEntryRemove,
@@ -603,132 +606,51 @@ private fun BlockLogScreen(
     ) {
         BlockLogTotal(totalBlocked = totalBlocked)
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (totalBlocked > 0) {
-                item(key = "block-log-section") {
-                    val countLabel = pluralStringResource(
-                        R.plurals.block_log_records,
-                        blocks.size,
-                        blocks.size,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 40.dp)
-                            .semantics(mergeDescendants = true) { },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.block_log_last_7_days_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = blocks.size.toString(),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics {
-                                contentDescription = countLabel
-                            },
-                        )
-                    }
-                }
-            }
+        if (totalBlocked > 0) {
+            BlockLogSection(count = blocks.size)
+        }
 
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
             if (latest.isEmpty()) {
-                if (totalBlocked > 0) {
-                    item(key = "block-log-empty-7d") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(40.dp),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.block_log_none_last_7_days),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.block_log_only_last_7_days),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                } else {
-                    item(key = "block-log-empty") {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 48.dp, horizontal = 24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Notifications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(40.dp),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Text(
-                                text = stringResource(R.string.block_log_empty_title),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(
-                                    if (protectionEnabled) {
-                                        R.string.block_log_empty
-                                    } else {
-                                        R.string.block_log_empty_paused
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                }
+                EmptyBlockLog(
+                    totalBlocked = totalBlocked,
+                    protectionEnabled = protectionEnabled,
+                    modifier = Modifier.align(Alignment.Center),
+                )
             } else {
-                latest.forEachIndexed { index, item ->
-                    val entry = item.entry
-                    val key = blockLogKey(entry, index)
-                    item(key = key) {
-                        BlockLogRow(
-                            item = item,
-                            alreadyAllowed = isNumberAllowed(entry.number, rules),
-                            expanded = expandedEntryKey == key,
-                            onExpandedChange = { expanded ->
-                                expandedEntryKey = if (expanded) key else null
-                            },
-                            onAllow = { onAllowNumber(entry) },
-                            onBlock = { onBlockNumber(entry) },
-                            onRemove = { onRemoveBlock(entry) },
-                            onDialFailed = onDialFailed,
-                        )
-                    }
-                    if (index != latest.lastIndex) {
-                        item(key = "block-divider-$index") {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 16.dp),
-                                color = menuOutline(),
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    latest.forEachIndexed { index, item ->
+                        val entry = item.entry
+                        val key = blockLogKey(entry, index)
+                        item(key = key) {
+                            BlockLogRow(
+                                item = item,
+                                alreadyAllowed = isNumberAllowed(entry.number, rules),
+                                expanded = expandedEntryKey == key,
+                                onExpandedChange = { expanded ->
+                                    expandedEntryKey = if (expanded) key else null
+                                },
+                                onAllow = { onAllowNumber(entry) },
+                                onBlock = { onBlockNumber(entry) },
+                                onRemove = { onRemoveBlock(entry) },
+                                onDialFailed = onDialFailed,
                             )
+                        }
+                        if (index != latest.lastIndex) {
+                            item(key = "block-divider-$index") {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 16.dp),
+                                    color = menuOutline(),
+                                )
+                            }
                         }
                     }
                 }
@@ -795,6 +717,78 @@ private fun BlockLogTotal(totalBlocked: Long) {
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
+    }
+}
+
+@Composable
+private fun BlockLogSection(count: Int) {
+    val countLabel = pluralStringResource(R.plurals.block_log_records, count, count)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 32.dp, end = 56.dp, top = 8.dp, bottom = 8.dp)
+            .semantics(mergeDescendants = true) { },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = stringResource(R.string.block_log_last_7_days_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics {
+                contentDescription = countLabel
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmptyBlockLog(
+    totalBlocked: Long,
+    protectionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val filteredByPeriod = totalBlocked > 0
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.Default.Notifications,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(40.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = stringResource(
+                if (filteredByPeriod) {
+                    R.string.block_log_none_last_7_days
+                } else {
+                    R.string.block_log_empty_title
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(
+                when {
+                    filteredByPeriod -> R.string.block_log_only_last_7_days
+                    protectionEnabled -> R.string.block_log_empty
+                    else -> R.string.block_log_empty_paused
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

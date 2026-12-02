@@ -51,5 +51,6 @@ data class CallFilterUiState(
     val hasNotInContactsBlock: Boolean = false,
     val exportSheetVisible: Boolean = false,
     val pendingImport: ImportPreview? = null,
+    val clearSignal: Long = 0L,
     val message: UiMessage? = null,
 )

@@ -30,6 +30,7 @@ import dev.skay1994.callblocker.domain.PhoneNumberNormalizer
 import dev.skay1994.callblocker.domain.RuleKind
 import dev.skay1994.callblocker.screening.ScreeningRoleChecker
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -214,6 +215,8 @@ class CallFilterViewModelTest {
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
+        var failure: Throwable? = null
+        var removeGate: CompletableDeferred<Unit>? = null
         var total: Long = maxOf(initialTotal, initial.size.toLong())
             private set
         val current: List<BlockLogEntry> get() = flow.value.entries
@@ -234,6 +237,7 @@ class CallFilterViewModelTest {
         }
 
         override suspend fun remove(entry: BlockLogEntry) {
+            removeGate?.await()
             val index = current.indexOfFirst { stored -> stored == entry }
             val entries = if (index < 0) current else current.filterIndexed { pos, _ -> pos != index }
             publish(entries, total)
@@ -258,6 +262,7 @@ class CallFilterViewModelTest {
         }
 
         override suspend fun clear() {
+            failure?.let { throw it }
             cleared = true
             publish(emptyList(), 0)
         }
@@ -1668,6 +1673,61 @@ class CallFilterViewModelTest {
 
         viewModel.onDismissExportSheet()
         assertFalse(viewModel.uiState.value.exportSheetVisible)
+    }
+
+    @Test
+    fun `failed clear keeps the pending undo valid`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+
+        blockLog.failure = IOException("disco cheio")
+        viewModel.clearBlockLog()
+        viewModel.onMessageAction(removed)
+
+        assertEquals(listOf(entry), blockLog.current)
+        assertEquals(1L, blockLog.total)
+    }
+
+    @Test
+    fun `importing a log invalidates the previous undo`() {
+        val entry = blockEntry("b1")
+        val blockLog = FakeBlockLog(listOf(entry))
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageShown()
+
+        viewModel.importContent(
+            """{"version":2,"kind":"LOG","blockLog":[{"number":"5511900000000","pattern":"","blockedAt":1699999999000,"id":"imported"}]}""",
+        )
+        viewModel.confirmImport()
+        viewModel.onMessageAction(removed)
+
+        assertEquals(listOf("imported"), blockLog.current.map { block -> block.id })
+    }
+
+    @Test
+    fun `remove in flight plus clear ignores the old undo`() = runBlocking {
+        val entry = blockEntry("b1")
+        val gate = CompletableDeferred<Unit>()
+        val blockLog = FakeBlockLog(listOf(entry)).apply { removeGate = gate }
+        val viewModel = viewModel(blockLog = blockLog)
+
+        viewModel.onBlockLogEntryRemove(entry)
+        viewModel.clearBlockLog()
+        gate.complete(Unit)
+
+        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
+        viewModel.onMessageAction(removed)
+
+        assertTrue(blockLog.current.isEmpty())
+        assertEquals(0L, blockLog.total)
     }
 
     @Test

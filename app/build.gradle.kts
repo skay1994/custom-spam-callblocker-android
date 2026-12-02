@@ -29,11 +29,16 @@ check(!signingTouched || hasStableSigning) {
     "Assinatura estável incompleta: falta ${missingSigning.joinToString(", ")}. " +
         "Defina as quatro variáveis e o keystore, ou nenhuma delas."
 }
-val releaseRequested = gradle.startParameter.taskNames.any { name ->
-    name.contains("Release", ignoreCase = true)
-}
-if (releaseRequested && System.getenv("CI") != null && !hasStableSigning) {
-    error("No CI a release precisa do keystore estável; falta ${missingSigning.joinToString(", ")}.")
+gradle.taskGraph.whenReady {
+    val packagesRelease = allTasks.any { task ->
+        task.name.startsWith("package") && task.name.endsWith("Release")
+    }
+    if (packagesRelease && System.getenv("CI") != null && !hasStableSigning) {
+        error(
+            "No CI a release precisa do keystore estável; falta " +
+                missingSigning.joinToString(", ") + "."
+        )
+    }
 }
 
 // Versão do app: o CI passa a tag via -P; sem ela, valem estes defaults do build local.

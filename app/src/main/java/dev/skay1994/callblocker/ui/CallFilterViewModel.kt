@@ -100,6 +100,7 @@ class CallFilterViewModel(
     private val message = MutableStateFlow<UiMessage?>(null)
     private val exportSheetVisible = MutableStateFlow(false)
     private val pendingImport = MutableStateFlow<DecodedBackup?>(null)
+    private val clearSignal = MutableStateFlow(0L)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
     private val nowRefresh = MutableStateFlow(0L)
@@ -151,9 +152,14 @@ class CallFilterViewModel(
     private data class Overlay(
         val exportSheetVisible: Boolean = false,
         val pendingImport: ImportPreview? = null,
+        val clearSignal: Long = 0L,
     )
 
-    private val overlay: Flow<Overlay> = combine(exportSheetVisible, pendingImport) { visible, backup ->
+    private val overlay: Flow<Overlay> = combine(
+        exportSheetVisible,
+        pendingImport,
+        clearSignal,
+    ) { visible, backup, signal ->
         Overlay(
             exportSheetVisible = visible,
             pendingImport = backup?.let { decoded ->
@@ -162,6 +168,7 @@ class CallFilterViewModel(
                     hasLog = decoded.blockLog != null,
                 )
             },
+            clearSignal = signal,
         )
     }
 
@@ -258,6 +265,7 @@ class CallFilterViewModel(
             },
             exportSheetVisible = currentOverlay.exportSheetVisible,
             pendingImport = currentOverlay.pendingImport,
+            clearSignal = currentOverlay.clearSignal,
             message = currentMessage,
         )
     }.stateIn(
@@ -353,6 +361,7 @@ class CallFilterViewModel(
     }
 
     fun onBlockLogEntryRemove(entry: BlockLogEntry) {
+        val epoch = logEpoch
         coroutineScope.launch {
             runCatching { blockLog.remove(entry) }
                 .onSuccess {
@@ -360,7 +369,7 @@ class CallFilterViewModel(
                     message.value = UiMessage.BlockRemoved(
                         textResId = R.string.snackbar_block_removed,
                         entry = entry,
-                        epoch = logEpoch,
+                        epoch = epoch,
                         id = lastMessageId,
                         actionLabelResId = R.string.action_undo,
                     )
@@ -446,11 +455,14 @@ class CallFilterViewModel(
         runCatching { screeningRole.requestRoleIntent() }.getOrNull()
 
     fun clearBlockLog() {
-        // Invalida qualquer "Desfazer" de remoção pendente, mesmo já consumido pela UI.
-        logEpoch += 1
         coroutineScope.launch {
             runCatching { blockLog.clear() }
-                .onSuccess { message.value = null }
+                .onSuccess {
+                    // Só invalida o undo depois que a limpeza realmente aconteceu.
+                    logEpoch += 1
+                    message.value = null
+                    clearSignal.value += 1
+                }
                 .onFailure { postText(R.string.snackbar_save_failed) }
         }
     }
@@ -774,6 +786,10 @@ class CallFilterViewModel(
             }
         }
 
+        if (backup.blockLog != null) {
+            // Importou um histórico novo: o Desfazer de uma remoção anterior não vale mais.
+            logEpoch += 1
+        }
         postText(R.string.snackbar_import_done)
     }
 

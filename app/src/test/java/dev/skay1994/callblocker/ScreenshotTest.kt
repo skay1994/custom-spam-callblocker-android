@@ -113,7 +113,7 @@ class ScreenshotTest {
         val viewModel = viewModel(
             rules = blockRules(),
             blocks = listOf(old),
-            totalBlocked = 12,
+            totalBlocked = 128,
         )
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
