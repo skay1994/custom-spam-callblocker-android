@@ -89,6 +89,11 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 |:---:|:---:|
 | ![Registro com três bloqueios de exemplo](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
 
+No registro que já está coberto por um ALLOW, o menu mostra "Número já permitido" desabilitado e a
+ação "Ligar":
+
+![Menu de um registro de bloqueio](docs/screenshots/04-bloqueios-menu.png)
+
 ### Modo escuro
 
 O app segue o tema claro/escuro do sistema — as superfícies neutras acompanham e a cor de destaque

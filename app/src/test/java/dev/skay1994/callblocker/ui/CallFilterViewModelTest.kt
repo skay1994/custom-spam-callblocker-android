@@ -1465,6 +1465,18 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `dial failure publishes a clear message`() {
+        val viewModel = viewModel()
+
+        viewModel.onDialFailed()
+
+        assertEquals(
+            R.string.snackbar_dial_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
     fun `failed write publishes a save error`() {
         val repository = FakeRuleRepository()
         repository.failure = IOException("disco cheio")

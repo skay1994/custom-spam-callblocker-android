@@ -310,6 +310,10 @@ class CallFilterViewModel(
         )
     }
 
+    fun onDialFailed() {
+        postText(R.string.snackbar_dial_failed)
+    }
+
     fun onSelectScreen(screen: Screen) {
         this.screen.value = screen
     }

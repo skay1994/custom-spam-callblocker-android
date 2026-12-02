@@ -5,7 +5,9 @@ import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.skay1994.callblocker.data.AppSettings
@@ -103,6 +105,20 @@ class ScreenshotTest {
 
     @Test
     @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the block log menu`() {
+        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
+        setContent(viewModel)
+        viewModel.onSelectScreen(Screen.BLOCKS)
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithContentDescription("Opções do registro")[1].performClick()
+        composeRule.waitForIdle()
+
+        capture("04-bloqueios-menu", dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
     fun `captures the settings screen`() = captureSettings(dark = false)
 
     @Test
@@ -142,18 +158,19 @@ class ScreenshotTest {
         capture("03-editar-filtro", dark)
     }
 
-    private fun captureBlockLog(dark: Boolean) {
+    private fun blockRules() = listOf(
         // O segundo registro já está coberto por um ALLOW exato: a ação "permitir" fica desabilitada.
-        val rules = listOf(
-            FilterRule(
-                id = "allow-blocked-number",
-                pattern = "5511977776666",
-                action = FilterAction.ALLOW,
-                kind = RuleKind.PATTERN,
-                description = "Trabalho",
-            ),
-        )
-        val viewModel = viewModel(rules = rules, blocks = demoBlocks())
+        FilterRule(
+            id = "allow-blocked-number",
+            pattern = "5511977776666",
+            action = FilterAction.ALLOW,
+            kind = RuleKind.PATTERN,
+            description = "Trabalho",
+        ),
+    )
+
+    private fun captureBlockLog(dark: Boolean) {
+        val viewModel = viewModel(rules = blockRules(), blocks = demoBlocks())
         setContent(viewModel)
         viewModel.onSelectScreen(Screen.BLOCKS)
         composeRule.waitForIdle()

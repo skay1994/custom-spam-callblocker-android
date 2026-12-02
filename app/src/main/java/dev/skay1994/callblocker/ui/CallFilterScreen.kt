@@ -330,6 +330,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     protectionEnabled = uiState.protectionEnabled,
                     innerPadding = innerPadding,
                     onAllowNumber = viewModel::onAllowNumberFromLog,
+                    onDialFailed = viewModel::onDialFailed,
                 )
                 Screen.SETTINGS -> SettingsScreen(
                     uiState = uiState,
@@ -551,6 +552,7 @@ private fun BlockLogScreen(
     protectionEnabled: Boolean,
     innerPadding: PaddingValues,
     onAllowNumber: (BlockLogEntry) -> Unit,
+    onDialFailed: () -> Unit,
 ) {
     val latest = blocks.asReversed()
 
@@ -603,6 +605,7 @@ private fun BlockLogScreen(
                         entry = entry,
                         alreadyAllowed = isNumberAllowed(entry.number, rules),
                         onAllow = { onAllowNumber(entry) },
+                        onDialFailed = onDialFailed,
                     )
                 }
                 if (index != latest.lastIndex) {
@@ -623,6 +626,7 @@ private fun BlockLogRow(
     entry: BlockLogEntry,
     alreadyAllowed: Boolean,
     onAllow: () -> Unit,
+    onDialFailed: () -> Unit,
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -635,10 +639,6 @@ private fun BlockLogRow(
         },
     )
     val actions = blockLogActions(entry.number, alreadyAllowed)
-    val allowLabel = when (actions.allow) {
-        AllowActionState.ALREADY_ALLOWED -> R.string.action_already_allowed
-        else -> R.string.action_allow_number
-    }
 
     ListItem(
         modifier = Modifier.clickable(
@@ -680,7 +680,7 @@ private fun BlockLogRow(
                     onDismissRequest = { menuExpanded = false },
                 ) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(allowLabel)) },
+                        text = { Text(stringResource(allowActionLabel(actions.allow))) },
                         enabled = actions.allow == AllowActionState.ALLOW,
                         onClick = {
                             menuExpanded = false
@@ -694,6 +694,7 @@ private fun BlockLogRow(
                             menuExpanded = false
                             dialIntent(entry.number)?.let { intent ->
                                 runCatching { context.startActivity(intent) }
+                                    .onFailure { onDialFailed() }
                             }
                         },
                     )

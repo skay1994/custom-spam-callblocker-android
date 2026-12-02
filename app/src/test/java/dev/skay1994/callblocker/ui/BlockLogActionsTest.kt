@@ -2,6 +2,7 @@ package dev.skay1994.callblocker.ui
 
 import android.content.Intent
 import android.net.Uri
+import dev.skay1994.callblocker.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -26,6 +27,14 @@ class BlockLogActionsTest {
     }
 
     @Test
+    fun `foreign number goes to the dialer with a plus sign`() {
+        val intent = requireNotNull(dialIntent("14155550100"))
+
+        assertEquals(Intent.ACTION_DIAL, intent.action)
+        assertEquals(Uri.parse("tel:+14155550100"), intent.data)
+    }
+
+    @Test
     fun `dial intent strips formatting and is null without digits`() {
         assertEquals(
             Uri.parse("tel:5511988887777"),
@@ -33,6 +42,19 @@ class BlockLogActionsTest {
         )
         assertNull(dialIntent(""))
         assertNull(dialIntent("sem número"))
+    }
+
+    @Test
+    fun `allow label is exhaustive for the three states`() {
+        assertEquals(R.string.action_allow_number, allowActionLabel(AllowActionState.ALLOW))
+        assertEquals(
+            R.string.action_already_allowed,
+            allowActionLabel(AllowActionState.ALREADY_ALLOWED),
+        )
+        assertEquals(
+            R.string.action_not_allowable,
+            allowActionLabel(AllowActionState.UNAVAILABLE),
+        )
     }
 
     @Test

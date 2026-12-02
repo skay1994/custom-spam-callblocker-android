@@ -89,6 +89,7 @@
     <string name="action_undo">Desfazer</string>
     <string name="action_allow_number">Permitir este número</string>
     <string name="action_already_allowed">Número já permitido</string>
+    <string name="action_not_allowable">Número não permitível</string>
     <string name="permit_from_log_description">Permitido pelo registro</string>
 
     <string name="new_rule_title">Novo filtro</string>
@@ -170,6 +171,7 @@
     <string name="snackbar_notification_permission_denied">Notificação desativada: o Android não deu permissão.</string>
     <string name="snackbar_allow_undone">Filtro de permissão removido</string>
     <string name="snackbar_screening_role_failed">Não foi possível abrir a permissão de triagem neste aparelho.</string>
+    <string name="snackbar_dial_failed">Não foi possível abrir o discador neste aparelho.</string>
     <string name="snackbar_rule_deleted">Filtro excluído</string>
     <string name="snackbar_single_pattern_edit">Edite um DDD por vez</string>
     <string name="snackbar_storage_corrupted">Filtros salvos ilegíveis. Usando os filtros padrão.</string>
