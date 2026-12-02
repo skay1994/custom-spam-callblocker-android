@@ -13,6 +13,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.skay1994.callblocker.data.AppSettings
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogEntry
+import dev.skay1994.callblocker.data.BlockLogState
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
 import dev.skay1994.callblocker.data.DocumentIO
@@ -319,18 +320,21 @@ class ScreenshotTest {
     }
 
     private class FakeBlockLog(initial: List<BlockLogEntry>, total: Long) : BlockLog {
-        private val flow = MutableStateFlow(initial)
-        private val totalFlow = MutableStateFlow(total)
+        private val flow = MutableStateFlow(
+            BlockLogState(
+                entries = initial,
+                totalBlocked = maxOf(total, initial.size.toLong()),
+            ),
+        )
 
-        override val entries: Flow<List<BlockLogEntry>> = flow
-        override val totalBlocked: Flow<Long> = totalFlow
+        override val state: Flow<BlockLogState> = flow
 
         override suspend fun record(entry: BlockLogEntry) = Unit
         override suspend fun replace(entries: List<BlockLogEntry>) = Unit
         override suspend fun remove(entry: BlockLogEntry) = Unit
         override suspend fun insertIfMissing(entry: BlockLogEntry) = Unit
         override suspend fun clear() {
-            flow.value = emptyList()
+            flow.value = BlockLogState()
         }
     }
 

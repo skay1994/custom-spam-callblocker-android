@@ -57,8 +57,11 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             applicationIdSuffix = ""
-            if (hasStableSigning) {
-                signingConfig = signingConfigs.getByName("stable")
+            // Sem keystore estável, o release local usa o debug para continuar instalável.
+            signingConfig = if (hasStableSigning) {
+                signingConfigs.getByName("stable")
+            } else {
+                signingConfigs.getByName("debug")
             }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }

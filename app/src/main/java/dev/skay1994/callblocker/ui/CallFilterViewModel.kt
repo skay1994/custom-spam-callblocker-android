@@ -102,6 +102,7 @@ class CallFilterViewModel(
     private val pendingImport = MutableStateFlow<DecodedBackup?>(null)
     private val roleState = MutableStateFlow(RoleState())
     private val screen = MutableStateFlow(Screen.HOME)
+    private val nowRefresh = MutableStateFlow(0L)
     private val settingsLoaded = MutableStateFlow(false)
     private var lastMessageId = 0L
 
@@ -177,15 +178,15 @@ class CallFilterViewModel(
 
     private val settingsUi: Flow<SettingsUi> = combine(
         settingsState,
-        blockLog.entries,
-        blockLog.totalBlocked,
-    ) { settings, blocks, total ->
+        blockLog.state,
+        nowRefresh,
+    ) { settings, log, _ ->
         val now = nowProvider()
         SettingsUi(
             notifyBlockedCalls = settings.notifyBlockedCalls,
             useSystemColor = settings.useSystemColor,
             accentColor = settings.accentColor,
-            blocks = recentEntries(blocks, now).map { entry ->
+            blocks = recentEntries(log.entries, now).map { entry ->
                 BlockLogItem(
                     entry = entry,
                     relativeTime = DateUtils.getRelativeTimeSpanString(
@@ -195,7 +196,7 @@ class CallFilterViewModel(
                     ).toString(),
                 )
             }.toImmutableList(),
-            totalBlocked = total,
+            totalBlocked = log.totalBlocked,
         )
     }
 
@@ -395,6 +396,10 @@ class CallFilterViewModel(
     }
 
     fun onSelectScreen(screen: Screen) {
+        if (screen == Screen.BLOCKS) {
+            // Recalcula "agora" ao abrir a tela, para o recorte e o "há X" não congelarem.
+            nowRefresh.value += 1
+        }
         this.screen.value = screen
     }
 
@@ -649,7 +654,7 @@ class CallFilterViewModel(
         val logSection = if (kind == BackupKind.SETTINGS) {
             null
         } else {
-            blockLog.entries.first().takeLast(BlockLogCodec.MAX_ENTRIES)
+            blockLog.state.first().entries.takeLast(BlockLogCodec.MAX_ENTRIES)
         }
 
         return BackupEnvelope(

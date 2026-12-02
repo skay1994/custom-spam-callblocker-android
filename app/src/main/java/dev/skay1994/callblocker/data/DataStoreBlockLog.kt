@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 internal val Context.blockLogDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -25,22 +26,20 @@ internal object BlockLogKeys {
     val TOTAL_BLOCKED = longPreferencesKey("total_blocked")
 }
 
-internal fun Flow<Preferences>.blockLogEntries(): Flow<List<BlockLogEntry>> =
+/** Uma única leitura do DataStore: entradas e total sempre coerentes entre si. */
+internal fun Flow<Preferences>.blockLogState(): Flow<BlockLogState> =
     catch { emit(emptyPreferences()) }
         .map { preferences ->
-            preferences[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
+            val entries = preferences.decodeEntries()
+            BlockLogState(
+                entries = entries,
+                totalBlocked = maxOf(
+                    preferences[BlockLogKeys.TOTAL_BLOCKED] ?: 0L,
+                    entries.size.toLong(),
+                ),
+            )
         }
-
-internal fun Flow<Preferences>.blockLogTotal(): Flow<Long> =
-    catch { emit(emptyPreferences()) }
-        .map { preferences ->
-            preferences[BlockLogKeys.TOTAL_BLOCKED]
-                ?: preferences[BlockLogKeys.ENTRIES]
-                    ?.let(BlockLogCodec::decode)
-                    .orEmpty()
-                    .size
-                    .toLong()
-        }
+        .distinctUntilChanged()
 
 private fun BlockLogEntry.matchesRecord(other: BlockLogEntry): Boolean =
     blockedAt == other.blockedAt && number == other.number && pattern == other.pattern
@@ -51,8 +50,9 @@ private fun BlockLogEntry.matchesIdentity(other: BlockLogEntry): Boolean =
 private fun Preferences.decodeEntries(): List<BlockLogEntry> =
     this[BlockLogKeys.ENTRIES]?.let(BlockLogCodec::decode).orEmpty()
 
+/** Mantém o invariante total >= quantidade de entradas guardadas. */
 private fun MutablePreferences.migrateTotal(current: List<BlockLogEntry>): Long {
-    val total = this[BlockLogKeys.TOTAL_BLOCKED] ?: current.size.toLong()
+    val total = maxOf(this[BlockLogKeys.TOTAL_BLOCKED] ?: 0L, current.size.toLong())
     this[BlockLogKeys.TOTAL_BLOCKED] = total
     return total
 }
@@ -61,9 +61,7 @@ class DataStoreBlockLog(context: Context) : BlockLog {
 
     private val dataStore = context.applicationContext.blockLogDataStore
 
-    override val entries: Flow<List<BlockLogEntry>> = dataStore.data.blockLogEntries()
-
-    override val totalBlocked: Flow<Long> = dataStore.data.blockLogTotal()
+    override val state: Flow<BlockLogState> = dataStore.data.blockLogState()
 
     override suspend fun record(entry: BlockLogEntry) {
         dataStore.edit { preferences ->
@@ -99,12 +97,12 @@ class DataStoreBlockLog(context: Context) : BlockLog {
     override suspend fun insertIfMissing(entry: BlockLogEntry) {
         dataStore.edit { preferences ->
             val current = preferences.decodeEntries()
-            preferences.migrateTotal(current)
             if (current.any { stored -> stored.matchesIdentity(entry) }) return@edit
 
             val next = (current + entry)
                 .sortedBy { block -> block.blockedAt }
                 .takeLast(BlockLogCodec.MAX_ENTRIES)
+            preferences.migrateTotal(next)
             preferences[BlockLogKeys.ENTRIES] = BlockLogCodec.encode(next)
         }
     }

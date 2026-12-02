@@ -11,6 +11,7 @@ import dev.skay1994.callblocker.data.BackupDecodeResult
 import dev.skay1994.callblocker.data.BackupKind
 import dev.skay1994.callblocker.data.BlockLog
 import dev.skay1994.callblocker.data.BlockLogCodec
+import dev.skay1994.callblocker.data.BlockLogState
 import dev.skay1994.callblocker.data.BlockLogEntry
 import dev.skay1994.callblocker.data.DefaultRules
 import dev.skay1994.callblocker.data.DocumentContent
@@ -202,35 +203,44 @@ class CallFilterViewModelTest {
         initialTotal: Long = initial.size.toLong(),
     ) : BlockLog {
 
-        private val flow = MutableStateFlow(initial)
-        private val totalFlow = MutableStateFlow(initialTotal)
+        private val flow = MutableStateFlow(
+            BlockLogState(
+                entries = initial,
+                totalBlocked = maxOf(initialTotal, initial.size.toLong()),
+            ),
+        )
 
-        override val entries: Flow<List<BlockLogEntry>> = flow
-        override val totalBlocked: Flow<Long> = totalFlow
+        override val state: Flow<BlockLogState> = flow
 
         var cleared = false
         var replaced: List<BlockLogEntry>? = null
-        var total: Long = initialTotal
+        var total: Long = maxOf(initialTotal, initial.size.toLong())
             private set
-        val current: List<BlockLogEntry> get() = flow.value
+        val current: List<BlockLogEntry> get() = flow.value.entries
+
+        private fun publish(entries: List<BlockLogEntry>, total: Long) {
+            this.total = total
+            flow.value = BlockLogState(entries = entries, totalBlocked = total)
+        }
 
         override suspend fun record(entry: BlockLogEntry) {
-            flow.value = flow.value + entry
-            total += 1
-            totalFlow.value = total
+            val entries = (current + entry).takeLast(BlockLogCodec.MAX_ENTRIES)
+            publish(entries, total + 1)
         }
 
         override suspend fun replace(entries: List<BlockLogEntry>) {
             replaced = entries
-            flow.value = entries
+            publish(entries, maxOf(total, entries.size.toLong()))
         }
 
         override suspend fun remove(entry: BlockLogEntry) {
-            flow.value = flow.value.filterNot { existing -> existing == entry }
+            val index = current.indexOfFirst { stored -> stored == entry }
+            val entries = if (index < 0) current else current.filterIndexed { pos, _ -> pos != index }
+            publish(entries, total)
         }
 
         override suspend fun insertIfMissing(entry: BlockLogEntry) {
-            val exists = flow.value.any { stored ->
+            val exists = current.any { stored ->
                 if (entry.id.isNotEmpty()) {
                     stored.id == entry.id
                 } else {
@@ -241,16 +251,15 @@ class CallFilterViewModelTest {
             }
             if (exists) return
 
-            flow.value = (flow.value + entry)
+            val next = (current + entry)
                 .sortedBy { block -> block.blockedAt }
                 .takeLast(BlockLogCodec.MAX_ENTRIES)
+            publish(next, maxOf(total, next.size.toLong()))
         }
 
         override suspend fun clear() {
             cleared = true
-            flow.value = emptyList()
-            total = 0
-            totalFlow.value = 0
+            publish(emptyList(), 0)
         }
     }
 
@@ -262,6 +271,7 @@ class CallFilterViewModelTest {
         blockLog: BlockLog = FakeBlockLog(),
         settingsRepository: SettingsRepository = FakeSettingsRepository(),
         dynamicColorAvailable: Boolean = true,
+        nowProvider: () -> Long = { TEST_NOW },
     ): CallFilterViewModel = CallFilterViewModel(
         repository = repository,
         documents = documents,
@@ -272,7 +282,7 @@ class CallFilterViewModelTest {
         dynamicColorAvailable = dynamicColorAvailable,
         permitDescription = "Permitido pelo registro",
         notInContactsDescription = NOT_IN_CONTACTS_DESCRIPTION,
-        nowProvider = { TEST_NOW },
+        nowProvider = nowProvider,
         scope = CoroutineScope(Dispatchers.Unconfined),
         backgroundDispatcher = Dispatchers.Unconfined,
     )
@@ -392,6 +402,56 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `old records keep the total while the seven day list is empty`() {
+        val day = 24L * 60L * 60L * 1000L
+        val blockLog = FakeBlockLog(
+            listOf(blockEntry("old").copy(blockedAt = TEST_NOW - 8 * day)),
+            initialTotal = 7,
+        )
+        val viewModel = viewModel(blockLog = blockLog)
+
+        assertEquals(7L, viewModel.uiState.value.totalBlocked)
+        assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `selecting blocks refreshes the seven day window`() {
+        val day = 24L * 60L * 60L * 1000L
+        var now = TEST_NOW
+        val blockLog = FakeBlockLog(
+            listOf(blockEntry("recent").copy(blockedAt = TEST_NOW - 6 * day)),
+            initialTotal = 1,
+        )
+        val viewModel = viewModel(blockLog = blockLog, nowProvider = { now })
+
+        assertEquals(1, viewModel.uiState.value.recentBlocks.size)
+
+        now += 8 * day
+        viewModel.onSelectScreen(Screen.BLOCKS)
+
+        assertTrue(viewModel.uiState.value.recentBlocks.isEmpty())
+    }
+
+    @Test
+    fun `fake log keeps at most fifty entries and counts all records`() = runBlocking {
+        val blockLog = FakeBlockLog()
+
+        repeat(51) { index ->
+            blockLog.record(
+                BlockLogEntry(
+                    number = "5511988887777",
+                    pattern = "",
+                    blockedAt = index.toLong(),
+                    id = "b$index",
+                ),
+            )
+        }
+
+        assertEquals(BlockLogCodec.MAX_ENTRIES, blockLog.current.size)
+        assertEquals(51L, blockLog.total)
+    }
+
+    @Test
     fun `block log labels are the expected ones`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
 
@@ -401,7 +461,7 @@ class CallFilterViewModelTest {
             context.getString(R.string.block_log_none_last_7_days),
         )
         assertEquals(
-            "3 nos últimos 7 dias",
+            "3 registros nos últimos 7 dias",
             context.resources.getQuantityString(R.plurals.block_log_last_7_days, 3, 3),
         )
     }

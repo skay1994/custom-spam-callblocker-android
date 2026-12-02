@@ -113,6 +113,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -141,6 +142,7 @@ import dev.skay1994.callblocker.domain.isNumberAllowed
 import dev.skay1994.callblocker.screening.BlockNotifier
 import dev.skay1994.callblocker.ui.theme.roles
 import dev.skay1994.callblocker.ui.theme.successColors
+import java.text.NumberFormat
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.launch
 
@@ -285,8 +287,11 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                         }
                     },
                     actions = {
-                        if (uiState.currentScreen == Screen.BLOCKS && uiState.recentBlocks.isNotEmpty()) {
-                            IconButton(onClick = { confirmClearBlocks = true }) {
+                        if (uiState.currentScreen == Screen.BLOCKS && uiState.totalBlocked > 0) {
+                            IconButton(
+                                onClick = { confirmClearBlocks = true },
+                                modifier = Modifier.padding(end = 28.dp),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.Delete,
                                     contentDescription = stringResource(R.string.block_log_clear_content_description),
@@ -582,7 +587,7 @@ private fun BlockLogScreen(
             .fillMaxSize()
             .padding(innerPadding),
     ) {
-        BlockLogTotal(totalBlocked = totalBlocked, recentCount = blocks.size)
+        BlockLogTotal(totalBlocked = totalBlocked)
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -636,11 +641,32 @@ private fun BlockLogScreen(
                 }
             } else {
                 item(key = "block-log-section") {
-                    Text(
-                        text = stringResource(R.string.block_log_last_7_days_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    val countLabel = pluralStringResource(
+                        R.plurals.block_log_last_7_days,
+                        blocks.size,
+                        blocks.size,
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 40.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.block_log_last_7_days_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = blocks.size.toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.semantics {
+                                contentDescription = countLabel
+                            },
+                        )
+                    }
                 }
                 latest.forEachIndexed { index, item ->
                     val entry = item.entry
@@ -701,40 +727,37 @@ private fun BlockLogScreen(
 }
 
 @Composable
-private fun BlockLogTotal(totalBlocked: Long, recentCount: Int) {
+private fun BlockLogTotal(totalBlocked: Long) {
+    val formattedTotal = remember(totalBlocked) {
+        NumberFormat.getIntegerInstance().format(totalBlocked)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { },
         shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = totalBlocked.toString(),
-                    style = MaterialTheme.typography.headlineMedium,
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    text = stringResource(R.string.block_log_total_label),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (recentCount > 0) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.block_log_last_7_days,
-                        recentCount,
-                        recentCount,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = formattedTotal,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.block_log_total_label),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+            )
         }
     }
 }
@@ -823,9 +846,16 @@ private fun BlockLogRow(
                     onDismissRequest = { onExpandedChange(false) },
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 3.dp,
-                    shadowElevation = 3.dp,
+                    shadowElevation = 6.dp,
                     shape = MaterialTheme.shapes.extraSmall,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSystemInDarkTheme()) {
+                            MaterialTheme.colorScheme.outline
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
                 ) {
                     DropdownMenuItem(
                         text = { Text(stringResource(allowActionLabel(actions.allow))) },
@@ -852,6 +882,14 @@ private fun BlockLogRow(
                             }
                         },
                     )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = if (isSystemInDarkTheme()) {
+                            MaterialTheme.colorScheme.outline
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -859,6 +897,9 @@ private fun BlockLogRow(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         },
+                        colors = MenuDefaults.itemColors(
+                            textColor = MaterialTheme.colorScheme.error,
+                        ),
                         onClick = {
                             onExpandedChange(false)
                             onRemove()

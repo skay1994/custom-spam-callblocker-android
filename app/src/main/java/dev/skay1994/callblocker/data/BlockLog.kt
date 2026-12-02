@@ -14,12 +14,14 @@ data class BlockLogEntry(
     val id: String = "",
 )
 
+data class BlockLogState(
+    val entries: List<BlockLogEntry> = emptyList(),
+    val totalBlocked: Long = 0,
+)
+
 interface BlockLog {
 
-    val entries: Flow<List<BlockLogEntry>>
-
-    /** Total vitalício de bloqueios registrados neste aparelho. */
-    val totalBlocked: Flow<Long>
+    val state: Flow<BlockLogState>
 
     suspend fun record(entry: BlockLogEntry)
 

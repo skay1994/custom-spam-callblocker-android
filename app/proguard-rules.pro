@@ -1,7 +1,9 @@
-# Modelos do app (filtros, envelope de backup e registro) entram no JSON via
-# kotlinx.serialization; as consumer rules da biblioteca cobrem os serializers gerados.
-# Aqui ficam só os nomes de enum, que o serializer lê em runtime, e as anotações.
+# Modelos do app (filtros, envelope de backup, registro e preferências) entram no JSON/DataStore
+# via kotlinx.serialization; as consumer rules da biblioteca cobrem os serializers gerados.
+# O keep dos enums protege os nomes lidos em runtime pelo serializer e o AccentColor.name
+# persistido no DataStore (ex.: "BLUE"), que não pode ser ofuscado.
 -keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+-keepattributes SourceFile,LineNumberTable
 
 -keepclassmembers enum dev.skay1994.callblocker.** {
     *;
