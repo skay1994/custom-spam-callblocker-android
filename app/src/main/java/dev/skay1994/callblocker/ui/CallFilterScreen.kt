@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -122,6 +124,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -619,7 +622,7 @@ private fun BlockLogScreen(
                 EmptyBlockLog(
                     totalBlocked = totalBlocked,
                     protectionEnabled = protectionEnabled,
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 LazyColumn(
@@ -758,10 +761,16 @@ private fun EmptyBlockLog(
     modifier: Modifier = Modifier,
 ) {
     val filteredByPeriod = totalBlocked > 0
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    BoxWithConstraints(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
         Icon(
             imageVector = Icons.Default.Notifications,
             contentDescription = null,
@@ -770,7 +779,13 @@ private fun EmptyBlockLog(
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = stringResource(R.string.block_log_empty_title),
+            text = stringResource(
+                if (filteredByPeriod) {
+                    R.string.block_log_empty_period_title
+                } else {
+                    R.string.block_log_empty_title
+                },
+            ),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
@@ -787,6 +802,7 @@ private fun EmptyBlockLog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        }
     }
 }
 
@@ -880,6 +896,7 @@ private fun BlockLogRow(
                 DropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { onExpandedChange(false) },
+                    offset = DpOffset(x = (-16).dp, y = 0.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     tonalElevation = 3.dp,
                     shadowElevation = 6.dp,

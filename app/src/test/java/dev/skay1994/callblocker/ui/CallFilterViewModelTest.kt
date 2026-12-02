@@ -468,6 +468,10 @@ class CallFilterViewModelTest {
         assertEquals("Total bloqueado", context.getString(R.string.block_log_total_label))
         assertEquals("Nenhum bloqueio", context.getString(R.string.block_log_empty_title))
         assertEquals(
+            "Nenhum bloqueio neste período",
+            context.getString(R.string.block_log_empty_period_title),
+        )
+        assertEquals(
             "Só os últimos 7 dias aparecem aqui.",
             context.getString(R.string.block_log_only_last_7_days),
         )
@@ -1726,9 +1730,7 @@ class CallFilterViewModelTest {
         viewModel.clearBlockLog()
         gate.complete(Unit)
 
-        val removed = viewModel.uiState.value.message as UiMessage.BlockRemoved
-        viewModel.onMessageAction(removed)
-
+        assertNull(viewModel.uiState.value.message)
         assertTrue(blockLog.current.isEmpty())
         assertEquals(0L, blockLog.total)
     }

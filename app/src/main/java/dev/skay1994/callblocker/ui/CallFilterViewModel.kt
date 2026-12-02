@@ -365,6 +365,7 @@ class CallFilterViewModel(
         coroutineScope.launch {
             runCatching { blockLog.remove(entry) }
                 .onSuccess {
+                    if (epoch != logEpoch) return@onSuccess
                     lastMessageId += 1
                     message.value = UiMessage.BlockRemoved(
                         textResId = R.string.snackbar_block_removed,

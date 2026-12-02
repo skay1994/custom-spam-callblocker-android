@@ -31,7 +31,9 @@ check(!signingTouched || hasStableSigning) {
 }
 gradle.taskGraph.whenReady {
     val packagesRelease = allTasks.any { task ->
-        task.name.startsWith("package") && task.name.endsWith("Release")
+        task.name == "packageRelease" ||
+            task.name == "packageReleaseBundle" ||
+            task.name == "packageReleaseUniversalApk"
     }
     if (packagesRelease && System.getenv("CI") != null && !hasStableSigning) {
         error(
