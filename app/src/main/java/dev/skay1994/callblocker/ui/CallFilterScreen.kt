@@ -395,6 +395,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     onExport = viewModel::onOpenExportSheet,
                     onOpenDialer = { openDialer(context) },
+                    onOpenBrowserFailed = viewModel::onOpenBrowserFailed,
                 )
             }
         }
@@ -982,8 +983,13 @@ private fun SettingsScreen(
     onImport: () -> Unit,
     onExport: () -> Unit,
     onOpenDialer: () -> Unit,
+    onOpenBrowserFailed: () -> Unit,
 ) {
     val context = LocalContext.current
+    // Os links do Sobre só abrem o navegador do sistema: nenhuma requisição sai do app.
+    val onOpenLink: (String) -> Unit = { url ->
+        if (!openBrowser(context, url)) onOpenBrowserFailed()
+    }
     var accentsExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -1164,16 +1170,10 @@ private fun SettingsScreen(
             }
         }
         item(key = "settings-dialer") {
-            ListItem(
-                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenDialer),
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.open_dialer)) },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
+            AboutRow(
+                headline = stringResource(R.string.open_dialer),
+                onClickLabel = stringResource(R.string.settings_dialer_action),
+                onClick = onOpenDialer,
             )
         }
 
@@ -1183,21 +1183,80 @@ private fun SettingsScreen(
             SettingsSectionTitle(R.string.settings_section_about)
         }
         item(key = "settings-about-app") {
-            ListItem(
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.app_name)) },
-                supportingContent = {
-                    Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
-                },
+            Column {
+                AboutRow(
+                    headline = stringResource(R.string.app_name),
+                    support = stringResource(
+                        R.string.settings_about_version,
+                        BuildConfig.VERSION_NAME,
+                    ),
+                    onClickLabel = stringResource(R.string.settings_about_link_action),
+                    onClick = { onOpenLink(releaseTagUrl(BuildConfig.VERSION_NAME)) },
+                )
+                // Nota de rodapé colada na linha do app: informa sem parecer item clicável.
+                Text(
+                    text = stringResource(R.string.settings_about_privacy),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
+                )
+            }
+        }
+
+        item(key = "settings-about-divider-links") { HorizontalDivider() }
+
+        item(key = "settings-about-repository") {
+            AboutRow(
+                headline = stringResource(R.string.settings_about_repository),
+                onClickLabel = stringResource(R.string.settings_about_link_action),
+                onClick = { onOpenLink(repositoryUrl) },
             )
         }
-        item(key = "settings-about-privacy") {
-            ListItem(
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.settings_about_privacy)) },
+
+        item(key = "settings-about-latest") {
+            AboutRow(
+                headline = stringResource(R.string.settings_about_latest_apk),
+                onClickLabel = stringResource(R.string.settings_about_link_action),
+                onClick = { onOpenLink(latestReleaseUrl) },
             )
         }
     }
+}
+
+@Composable
+private fun AboutRow(
+    headline: String,
+    onClick: () -> Unit,
+    onClickLabel: String,
+    support: String? = null,
+) {
+    // Todas as linhas do Sobre têm a mesma altura, com ou sem a linha secundária da versão.
+    val supporting: (@Composable () -> Unit)? = if (support == null) {
+        null
+    } else {
+        {
+            Text(
+                text = support,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    ListItem(
+        modifier = Modifier
+            .heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
+        colors = flatListItemColors(),
+        headlineContent = { Text(headline) },
+        supportingContent = supporting,
+        trailingContent = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+            )
+        },
+    )
 }
 
 @StringRes

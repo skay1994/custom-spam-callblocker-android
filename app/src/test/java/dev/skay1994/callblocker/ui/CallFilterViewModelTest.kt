@@ -1889,6 +1889,18 @@ class CallFilterViewModelTest {
     }
 
     @Test
+    fun `browser failure publishes a clear message`() {
+        val viewModel = viewModel()
+
+        viewModel.onOpenBrowserFailed()
+
+        assertEquals(
+            R.string.snackbar_browser_failed,
+            (viewModel.uiState.value.message as UiMessage.Text).textResId,
+        )
+    }
+
+    @Test
     fun `failed write publishes a save error`() {
         val repository = FakeRuleRepository()
         repository.failure = IOException("disco cheio")
