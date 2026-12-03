@@ -1183,22 +1183,24 @@ private fun SettingsScreen(
             SettingsSectionTitle(R.string.settings_section_about)
         }
         item(key = "settings-about-app") {
-            AboutRow(
-                headline = stringResource(R.string.app_name),
-                support = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
-                onClickLabel = stringResource(R.string.settings_about_link_action),
-                onClick = { onOpenLink(releaseTagUrl(BuildConfig.VERSION_NAME)) },
-            )
-        }
-
-        // Nota de rodapé: informa sem parecer um item clicável.
-        item(key = "settings-about-privacy") {
-            Text(
-                text = stringResource(R.string.settings_about_privacy),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
+            Column {
+                AboutRow(
+                    headline = stringResource(R.string.app_name),
+                    support = stringResource(
+                        R.string.settings_about_version,
+                        BuildConfig.VERSION_NAME,
+                    ),
+                    onClickLabel = stringResource(R.string.settings_about_link_action),
+                    onClick = { onOpenLink(releaseTagUrl(BuildConfig.VERSION_NAME)) },
+                )
+                // Nota de rodapé colada na linha do app: informa sem parecer item clicável.
+                Text(
+                    text = stringResource(R.string.settings_about_privacy),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp),
+                )
+            }
         }
 
         item(key = "settings-about-divider-links") { HorizontalDivider() }
@@ -1210,8 +1212,6 @@ private fun SettingsScreen(
                 onClick = { onOpenLink(repositoryUrl) },
             )
         }
-
-        item(key = "settings-about-divider-latest") { HorizontalDivider() }
 
         item(key = "settings-about-latest") {
             AboutRow(
