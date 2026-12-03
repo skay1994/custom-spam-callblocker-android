@@ -67,7 +67,7 @@
     <string name="settings_about_repository">Repositório no GitHub</string>
     <string name="settings_about_latest_apk">Baixar o APK</string>
     <string name="settings_about_link_action">Abre no navegador</string>
-    <string name="settings_dialer_action">Abre o telefone</string>
+    <string name="settings_dialer_action">Abre o discador</string>
     <string name="snackbar_browser_failed">Não foi possível abrir o navegador.</string>
 
     <string name="notification_channel_name">Bloqueios</string>
