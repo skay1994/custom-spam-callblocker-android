@@ -1196,21 +1196,21 @@ private fun SettingsScreen(
             )
         }
 
-        item(key = "settings-about-divider-privacy") { HorizontalDivider() }
-
+        // Nota de rodapé: informa sem parecer um item clicável.
         item(key = "settings-about-privacy") {
-            ListItem(
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.settings_about_privacy)) },
+            Text(
+                text = stringResource(R.string.settings_about_privacy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
 
-        item(key = "settings-about-divider-repository") { HorizontalDivider() }
+        item(key = "settings-about-divider-links") { HorizontalDivider() }
 
         item(key = "settings-about-repository") {
             AboutRow(
                 headline = stringResource(R.string.settings_about_repository),
-                support = stringResource(R.string.settings_about_repository_support),
                 onClick = { onOpenLink(repositoryUrl) },
             )
         }
@@ -1220,7 +1220,6 @@ private fun SettingsScreen(
         item(key = "settings-about-latest") {
             AboutRow(
                 headline = stringResource(R.string.settings_about_latest_apk),
-                support = stringResource(R.string.settings_about_latest_apk_support),
                 onClick = { onOpenLink(latestReleaseUrl) },
             )
         }
@@ -1228,12 +1227,27 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun AboutRow(headline: String, support: String, onClick: () -> Unit) {
+private fun AboutRow(headline: String, onClick: () -> Unit, support: String? = null) {
+    // Todas as linhas do Sobre têm a mesma altura, com ou sem a linha secundária da versão.
+    val supporting: (@Composable () -> Unit)? = if (support == null) {
+        null
+    } else {
+        {
+            Text(
+                text = support,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
     ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = Modifier
+            .heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClick = onClick),
         colors = flatListItemColors(),
         headlineContent = { Text(headline) },
-        supportingContent = { Text(support) },
+        supportingContent = supporting,
         trailingContent = {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
