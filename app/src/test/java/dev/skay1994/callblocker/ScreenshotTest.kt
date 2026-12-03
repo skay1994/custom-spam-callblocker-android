@@ -5,8 +5,11 @@ import android.net.Uri
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -158,6 +161,14 @@ class ScreenshotTest {
     @Config(qualifiers = DARK_QUALIFIERS)
     fun `captures the settings screen in dark mode`() = captureSettings(dark = true)
 
+    @Test
+    @Config(qualifiers = LIGHT_QUALIFIERS)
+    fun `captures the about section`() = captureAbout(dark = false)
+
+    @Test
+    @Config(qualifiers = DARK_QUALIFIERS)
+    fun `captures the about section in dark mode`() = captureAbout(dark = true)
+
     private fun captureHome(dark: Boolean) {
         val viewModel = viewModel(rules = demoRules())
         setContent(viewModel)
@@ -255,6 +266,25 @@ class ScreenshotTest {
             }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun captureAbout(dark: Boolean) {
+        val settings = AppSettings(
+            notifyBlockedCalls = true,
+            useSystemColor = false,
+            accentColor = AccentColor.BLUE,
+        )
+        val viewModel = viewModel(settings = settings)
+        setContent(viewModel, accent = settings.accentColor)
+        viewModel.onSelectScreen(Screen.SETTINGS)
+        composeRule.waitForIdle()
+
+        // O bloco do Sobre fica no fim da lista: rola até ele antes de capturar.
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Sobre"))
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Baixar o APK"))
+        composeRule.waitForIdle()
+
+        capture("05-configuracoes-sobre", dark)
     }
 
     private fun capture(name: String, dark: Boolean) {

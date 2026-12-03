@@ -64,6 +64,11 @@
     <string name="settings_section_about">Sobre</string>
     <string name="settings_about_version">Versão %1$s</string>
     <string name="settings_about_privacy">Nenhum dado sai do aparelho.</string>
+    <string name="settings_about_repository">Repositório no GitHub</string>
+    <string name="settings_about_repository_support">Abre o projeto no navegador</string>
+    <string name="settings_about_latest_apk">Baixar o APK</string>
+    <string name="settings_about_latest_apk_support">Abre a página da versão mais recente no navegador</string>
+    <string name="snackbar_browser_failed">Não foi possível abrir o navegador.</string>
 
     <string name="notification_channel_name">Bloqueios</string>
     <string name="notification_channel_description">Avisos de chamadas bloqueadas</string>

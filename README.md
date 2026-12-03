@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 332 testes JVM |
+| Testes | JUnit 4 — 338 testes JVM |
 
 APK release (R8 + recursos encolhidos): ~3 MB; debug: ~31 MB. Permissões:
 
@@ -57,6 +57,8 @@ Nada de contatos, SMS, histórico, telefonia ou internet.
 - **Três telas** no menu lateral: Início, Bloqueios e Configurações.
 - **Bloqueios** mostra os últimos 50 com o número formatado, o filtro que decidiu (descrição ou
   padrão) e o horário; dá para limpar com confirmação.
+- **Sobre** com a versão atual, o repositório e o download do APK — links abertos no navegador
+  do sistema, sem o app acessar a rede.
 - **Notificação** de chamada bloqueada (canal próprio), que pode ser desligada em Configurações;
   um botão **"Enviar notificação de teste"** confere o canal com número e filtro fictícios.
 - **Configurações**: ligar/desligar a notificação e escolher a **cor de destaque** — a cor do
@@ -88,6 +90,15 @@ ficam em `docs/screenshots/`. Para regerar: `./gradlew testDebugUnitTest --tests
 | Bloqueios | Configurações |
 |:---:|:---:|
 | ![Total bloqueado e registros dos últimos 7 dias](docs/screenshots/04-bloqueios.png) | ![Notificações, aparência, dados e sobre](docs/screenshots/05-configuracoes.png) |
+
+No fim das Configurações, o **Sobre** mostra a versão instalada (abre a página daquela release), o
+[repositório no GitHub](https://github.com/skay1994/custom-spam-callblocker-android) e o
+[download do APK](https://github.com/skay1994/custom-spam-callblocker-android/releases/latest). Os
+três apenas entregam a URL ao navegador do sistema — o app não tem permissão de internet:
+
+| Sobre | Sobre no modo escuro |
+|:---:|:---:|
+| ![Versão, repositório e download do APK no Sobre](docs/screenshots/05-configuracoes-sobre.png) | ![Sobre no modo escuro](docs/screenshots/05-configuracoes-sobre-escuro.png) |
 
 No registro que já está coberto por um ALLOW, a linha mostra o chip "Permitido" e o menu oferece
 "Bloquear número" (remove o ALLOW, com Desfazer), além de "Ligar" e "Remover" (em vermelho):
@@ -222,7 +233,7 @@ export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleRelease      # APK otimizado (R8) em app/build/outputs/apk/release/
 ./gradlew assembleDebug        # APK debug, sem minificação
-./gradlew testDebugUnitTest    # 332 testes
+./gradlew testDebugUnitTest    # 338 testes
 ./gradlew lintDebug
 ```
 

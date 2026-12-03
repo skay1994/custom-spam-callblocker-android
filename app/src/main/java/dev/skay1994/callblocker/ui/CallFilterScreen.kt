@@ -395,6 +395,7 @@ fun CallFilterRoute(viewModel: CallFilterViewModel, uiState: CallFilterUiState) 
                     onImport = { importLauncher.launch(IMPORT_MIME_TYPES) },
                     onExport = viewModel::onOpenExportSheet,
                     onOpenDialer = { openDialer(context) },
+                    onOpenBrowserFailed = viewModel::onOpenBrowserFailed,
                 )
             }
         }
@@ -982,8 +983,13 @@ private fun SettingsScreen(
     onImport: () -> Unit,
     onExport: () -> Unit,
     onOpenDialer: () -> Unit,
+    onOpenBrowserFailed: () -> Unit,
 ) {
     val context = LocalContext.current
+    // Os links do Sobre só abrem o navegador do sistema: nenhuma requisição sai do app.
+    val onOpenLink: (String) -> Unit = { url ->
+        if (!openBrowser(context, url)) onOpenBrowserFailed()
+    }
     var accentsExpanded by rememberSaveable { mutableStateOf(false) }
     var permissionGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
@@ -1183,21 +1189,58 @@ private fun SettingsScreen(
             SettingsSectionTitle(R.string.settings_section_about)
         }
         item(key = "settings-about-app") {
-            ListItem(
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.app_name)) },
-                supportingContent = {
-                    Text(stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME))
-                },
+            AboutRow(
+                headline = stringResource(R.string.app_name),
+                support = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
+                onClick = { onOpenLink(releaseTagUrl(BuildConfig.VERSION_NAME)) },
             )
         }
+
+        item(key = "settings-about-divider-privacy") { HorizontalDivider() }
+
         item(key = "settings-about-privacy") {
             ListItem(
                 colors = flatListItemColors(),
                 headlineContent = { Text(stringResource(R.string.settings_about_privacy)) },
             )
         }
+
+        item(key = "settings-about-divider-repository") { HorizontalDivider() }
+
+        item(key = "settings-about-repository") {
+            AboutRow(
+                headline = stringResource(R.string.settings_about_repository),
+                support = stringResource(R.string.settings_about_repository_support),
+                onClick = { onOpenLink(repositoryUrl) },
+            )
+        }
+
+        item(key = "settings-about-divider-latest") { HorizontalDivider() }
+
+        item(key = "settings-about-latest") {
+            AboutRow(
+                headline = stringResource(R.string.settings_about_latest_apk),
+                support = stringResource(R.string.settings_about_latest_apk_support),
+                onClick = { onOpenLink(latestReleaseUrl) },
+            )
+        }
     }
+}
+
+@Composable
+private fun AboutRow(headline: String, support: String, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        colors = flatListItemColors(),
+        headlineContent = { Text(headline) },
+        supportingContent = { Text(support) },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+            )
+        },
+    )
 }
 
 @StringRes

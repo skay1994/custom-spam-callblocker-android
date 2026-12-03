@@ -419,6 +419,10 @@ class CallFilterViewModel(
         postText(R.string.snackbar_dial_failed)
     }
 
+    fun onOpenBrowserFailed() {
+        postText(R.string.snackbar_browser_failed)
+    }
+
     fun onSelectScreen(screen: Screen) {
         if (screen == Screen.BLOCKS) {
             // Recalcula "agora" ao abrir a tela, para o recorte e o "há X" não congelarem.
