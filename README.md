@@ -28,7 +28,7 @@ Android e abre o seu app de telefone quando você quer ligar.
 | SDK | `compileSdk`/`targetSdk` 36, `minSdk` 29 (Android 10+) |
 | Persistência | DataStore Preferences + `kotlinx.serialization` |
 | Chamadas | `CallScreeningService` (`ROLE_CALL_SCREENING`) |
-| Testes | JUnit 4 — 338 testes JVM |
+| Testes | JUnit 4 — 341 testes JVM |
 
 APK release (R8 + recursos encolhidos): ~3 MB; debug: ~31 MB. Permissões:
 
@@ -233,7 +233,7 @@ export JAVA_HOME=/caminho/para/jdk-21
 export ANDROID_HOME=/caminho/para/Android/Sdk
 ./gradlew assembleRelease      # APK otimizado (R8) em app/build/outputs/apk/release/
 ./gradlew assembleDebug        # APK debug, sem minificação
-./gradlew testDebugUnitTest    # 338 testes
+./gradlew testDebugUnitTest    # 341 testes
 ./gradlew lintDebug
 ```
 

@@ -1170,16 +1170,10 @@ private fun SettingsScreen(
             }
         }
         item(key = "settings-dialer") {
-            ListItem(
-                modifier = Modifier.clickable(role = Role.Button, onClick = onOpenDialer),
-                colors = flatListItemColors(),
-                headlineContent = { Text(stringResource(R.string.open_dialer)) },
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                    )
-                },
+            AboutRow(
+                headline = stringResource(R.string.open_dialer),
+                onClickLabel = stringResource(R.string.settings_dialer_action),
+                onClick = onOpenDialer,
             )
         }
 
@@ -1192,6 +1186,7 @@ private fun SettingsScreen(
             AboutRow(
                 headline = stringResource(R.string.app_name),
                 support = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
+                onClickLabel = stringResource(R.string.settings_about_link_action),
                 onClick = { onOpenLink(releaseTagUrl(BuildConfig.VERSION_NAME)) },
             )
         }
@@ -1211,6 +1206,7 @@ private fun SettingsScreen(
         item(key = "settings-about-repository") {
             AboutRow(
                 headline = stringResource(R.string.settings_about_repository),
+                onClickLabel = stringResource(R.string.settings_about_link_action),
                 onClick = { onOpenLink(repositoryUrl) },
             )
         }
@@ -1220,6 +1216,7 @@ private fun SettingsScreen(
         item(key = "settings-about-latest") {
             AboutRow(
                 headline = stringResource(R.string.settings_about_latest_apk),
+                onClickLabel = stringResource(R.string.settings_about_link_action),
                 onClick = { onOpenLink(latestReleaseUrl) },
             )
         }
@@ -1227,7 +1224,12 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun AboutRow(headline: String, onClick: () -> Unit, support: String? = null) {
+private fun AboutRow(
+    headline: String,
+    onClick: () -> Unit,
+    onClickLabel: String,
+    support: String? = null,
+) {
     // Todas as linhas do Sobre têm a mesma altura, com ou sem a linha secundária da versão.
     val supporting: (@Composable () -> Unit)? = if (support == null) {
         null
@@ -1244,7 +1246,7 @@ private fun AboutRow(headline: String, onClick: () -> Unit, support: String? = n
     ListItem(
         modifier = Modifier
             .heightIn(min = 72.dp)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick),
         colors = flatListItemColors(),
         headlineContent = { Text(headline) },
         supportingContent = supporting,

@@ -1,5 +1,6 @@
 package dev.skay1994.callblocker.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
@@ -10,25 +11,31 @@ val repositoryUrl: String = "https://github.com/skay1994/custom-spam-callblocker
 /** Página da última release publicada. */
 val latestReleaseUrl: String = "$repositoryUrl/releases/latest"
 
-/** Página da release de [version], sem duplicar o "v" quando ele já vem na versão. */
-fun releaseTagUrl(version: String): String = "$repositoryUrl/releases/tag/${releaseTag(version)}"
+/**
+ * Página da release de [version], sem duplicar o "v" quando ele já vem na versão. Uma versão vazia
+ * cai na página da última release, em vez de gerar uma URL que não existe.
+ */
+fun releaseTagUrl(version: String): String {
+    val tag = releaseTag(version)
+    return if (tag.isEmpty()) latestReleaseUrl else "$repositoryUrl/releases/tag/v$tag"
+}
 
 private fun releaseTag(version: String): String {
     val trimmed = version.trim()
-    val withoutPrefix = if (trimmed.startsWith("v", ignoreCase = true)) {
-        trimmed.drop(1)
-    } else {
-        trimmed
-    }
-    return "v$withoutPrefix"
+    return if (trimmed.startsWith("v", ignoreCase = true)) trimmed.drop(1) else trimmed
 }
 
 /** Abre [url] no navegador do sistema. */
 fun browserIntent(url: String): Intent = Intent(Intent.ACTION_VIEW, url.toUri())
 
 /**
- * Entrega o link ao navegador do sistema; devolve false quando nenhum app responde ao ACTION_VIEW.
- * Não baixa nada nem faz requisição: quem abre a página é o navegador.
+ * Entrega o link ao navegador do sistema. Devolve false quando nenhum app responde ao ACTION_VIEW
+ * ([ActivityNotFoundException]); qualquer outra falha (erro de programação, contexto inválido)
+ * propaga em vez de virar "não foi possível abrir o navegador".
  */
-fun openBrowser(context: Context, url: String): Boolean =
-    runCatching { context.startActivity(browserIntent(url)) }.isSuccess
+fun openBrowser(context: Context, url: String): Boolean = try {
+    context.startActivity(browserIntent(url))
+    true
+} catch (notFound: ActivityNotFoundException) {
+    false
+}
